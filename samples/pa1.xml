@@ -1,0 +1,335 @@
+<?xml version="1.0"?>
+<config version="10.2.0" urldb="paloaltonetworks" detail-version="10.2.4">
+  <mgt-config>
+    <users>
+      <entry name="admin">
+        <phash>$5$xkqzvbrl$Hn0dC3Lw6pQe9u1Yb7rT2s5Kc8mZaVfN4jGhXyEiOq1</phash>
+        <permissions>
+          <role-based>
+            <superuser>yes</superuser>
+          </role-based>
+        </permissions>
+      </entry>
+      <entry name="sato.k">
+        <phash>$5$mtrwqpzn$Ab3Cd5Ef7Gh9Ij1Kl3Mn5Op7Qr9St1Uv3Wx5Yz7Ab9C</phash>
+        <permissions>
+          <role-based>
+            <superuser>yes</superuser>
+          </role-based>
+        </permissions>
+      </entry>
+    </users>
+  </mgt-config>
+  <shared>
+    <local-user-database>
+      <user>
+        <entry name="gp-sendai-user01">
+          <phash>$1$qwertyui$AbCdEfGhIjKlMnOpQrStU.</phash>
+        </entry>
+      </user>
+    </local-user-database>
+    <server-profile>
+      <ldap>
+        <entry name="LDAP-ACME-AD">
+          <server>
+            <entry name="DC01-TOKYO">
+              <address>10.10.5.40</address>
+              <port>389</port>
+            </entry>
+          </server>
+          <base>DC=acme-tokyo,DC=co,DC=jp</base>
+          <bind-dn>CN=svc-paloalto,OU=ServiceAccounts,DC=acme-tokyo,DC=co,DC=jp</bind-dn>
+          <bind-password>-AQ==Zm9vYmFyYmF6cXV4MTIzNDU2Nzg5MA==bWFza21lcGxlYXNl</bind-password>
+        </entry>
+      </ldap>
+    </server-profile>
+    <certificate>
+      <entry name="GP-SENDAI-CERT">
+        <common-name>gp-sendai.acme-tokyo.co.jp</common-name>
+        <public-key>-----BEGIN CERTIFICATE-----
+MIIDdzCCAl+gAwIBAgIEAgAAuTANBgkqhkiG9w0BAQUFADBaMQswCQYDVQQGEwJJ
+RTESMBAGA1UEChMJQmFsdGltb3JlMRMwEQYDVQQLEwpDeWJlclRydXN0MSIwIAYD
+-----END CERTIFICATE-----</public-key>
+      </entry>
+    </certificate>
+  </shared>
+  <devices>
+    <entry name="localhost.localdomain">
+      <network>
+        <interface>
+          <ethernet>
+            <entry name="ethernet1/1">
+              <layer3>
+                <ip>
+                  <entry name="198.51.100.34/29"/>
+                </ip>
+                <interface-management-profile>MGMT-PING-ONLY</interface-management-profile>
+              </layer3>
+              <comment>WAN to NTT-East (回線ID: NTT-SND-0042)</comment>
+            </entry>
+            <entry name="ethernet1/2">
+              <layer3>
+                <ip>
+                  <entry name="172.21.10.1/24"/>
+                </ip>
+              </layer3>
+              <comment>Sendai Office LAN</comment>
+            </entry>
+          </ethernet>
+          <tunnel>
+            <units>
+              <entry name="tunnel.1">
+                <ip>
+                  <entry name="169.254.20.2/30"/>
+                </ip>
+                <comment>VPN to Tokyo HQ</comment>
+              </entry>
+            </units>
+          </tunnel>
+        </interface>
+        <profiles>
+          <interface-management-profile>
+            <entry name="MGMT-PING-ONLY">
+              <ping>yes</ping>
+            </entry>
+          </interface-management-profile>
+        </profiles>
+        <ike>
+          <gateway>
+            <entry name="GW-TO-TOKYO-HQ">
+              <authentication>
+                <pre-shared-key>
+                  <key>-AQ==c2VjcmV0cHJlc2hhcmVka2V5Zm9yc2VuZGFp=dGVzdA==</key>
+                </pre-shared-key>
+              </authentication>
+              <protocol>
+                <ikev2>
+                  <ike-crypto-profile>default</ike-crypto-profile>
+                </ikev2>
+                <version>ikev2</version>
+              </protocol>
+              <local-address>
+                <interface>ethernet1/1</interface>
+              </local-address>
+              <peer-address>
+                <ip>203.0.113.10</ip>
+              </peer-address>
+              <local-id>
+                <id>sendai@acme-tokyo.co.jp</id>
+                <type>ufqdn</type>
+              </local-id>
+            </entry>
+          </gateway>
+        </ike>
+        <tunnel>
+          <ipsec>
+            <entry name="IPSEC-TO-TOKYO-HQ">
+              <auto-key>
+                <ike-gateway>
+                  <entry name="GW-TO-TOKYO-HQ"/>
+                </ike-gateway>
+                <ipsec-crypto-profile>default</ipsec-crypto-profile>
+              </auto-key>
+              <tunnel-interface>tunnel.1</tunnel-interface>
+            </entry>
+          </ipsec>
+        </tunnel>
+        <virtual-router>
+          <entry name="VR-SENDAI">
+            <interface>
+              <member>ethernet1/1</member>
+              <member>ethernet1/2</member>
+              <member>tunnel.1</member>
+            </interface>
+            <routing-table>
+              <ip>
+                <static-route>
+                  <entry name="DEFAULT-TO-NTT">
+                    <nexthop>
+                      <ip-address>198.51.100.33</ip-address>
+                    </nexthop>
+                    <interface>ethernet1/1</interface>
+                    <destination>0.0.0.0/0</destination>
+                  </entry>
+                  <entry name="TO-TOKYO-HQ-NET">
+                    <interface>tunnel.1</interface>
+                    <destination>10.20.0.0/16</destination>
+                  </entry>
+                </static-route>
+              </ip>
+            </routing-table>
+            <protocol>
+              <bgp>
+                <enable>yes</enable>
+                <router-id>172.21.10.1</router-id>
+                <local-as>65030</local-as>
+                <peer-group>
+                  <entry name="PG-TOKYO-HQ">
+                    <peer>
+                      <entry name="tokyo-core">
+                        <peer-as>2914</peer-as>
+                        <peer-address>
+                          <ip>169.254.20.1</ip>
+                        </peer-address>
+                      </entry>
+                    </peer>
+                  </entry>
+                </peer-group>
+              </bgp>
+            </protocol>
+          </entry>
+        </virtual-router>
+      </network>
+      <deviceconfig>
+        <system>
+          <hostname>PA-SENDAI-FW01</hostname>
+          <domain>sendai.acme-tokyo.co.jp</domain>
+          <ip-address>172.21.99.10</ip-address>
+          <netmask>255.255.255.0</netmask>
+          <default-gateway>172.21.99.1</default-gateway>
+          <dns-setting>
+            <servers>
+              <primary>10.10.1.53</primary>
+              <secondary>10.10.2.53</secondary>
+            </servers>
+          </dns-setting>
+          <ntp-servers>
+            <primary-ntp-server>
+              <ntp-server-address>ntp1.corp.acme-tokyo.co.jp</ntp-server-address>
+            </primary-ntp-server>
+          </ntp-servers>
+          <login-banner>ACME Corporation Sendai Branch - Authorized access only
+Contact: Hanako Suzuki (ext.5678)</login-banner>
+          <snmp-setting>
+            <snmp-system>
+              <location>Sendai Aoba-ku Bldg 7F</location>
+              <contact>noc@acme-tokyo.co.jp</contact>
+            </snmp-system>
+            <access-setting>
+              <version>
+                <v2c>
+                  <snmp-community-string>SendaiPaloRO</snmp-community-string>
+                </v2c>
+              </version>
+            </access-setting>
+          </snmp-setting>
+          <timezone>Asia/Tokyo</timezone>
+        </system>
+      </deviceconfig>
+      <vsys>
+        <entry name="vsys1">
+          <zone>
+            <entry name="ZONE-WAN">
+              <network>
+                <layer3>
+                  <member>ethernet1/1</member>
+                </layer3>
+              </network>
+            </entry>
+            <entry name="ZONE-SENDAI-LAN">
+              <network>
+                <layer3>
+                  <member>ethernet1/2</member>
+                </layer3>
+              </network>
+            </entry>
+            <entry name="ZONE-VPN-HQ">
+              <network>
+                <layer3>
+                  <member>tunnel.1</member>
+                </layer3>
+              </network>
+            </entry>
+          </zone>
+          <address>
+            <entry name="NET-SENDAI-LAN">
+              <ip-netmask>172.21.10.0/24</ip-netmask>
+            </entry>
+            <entry name="NET-TOKYO-HQ">
+              <ip-netmask>10.20.0.0/16</ip-netmask>
+            </entry>
+            <entry name="SRV-ACME-FS01">
+              <ip-netmask>10.20.20.15/32</ip-netmask>
+              <description>本社ファイルサーバ（東京本社 3F）</description>
+            </entry>
+            <entry name="FQDN-INTRANET">
+              <fqdn>intranet.acme-tokyo.co.jp</fqdn>
+            </entry>
+          </address>
+          <address-group>
+            <entry name="GRP-HQ-SERVERS">
+              <static>
+                <member>SRV-ACME-FS01</member>
+                <member>FQDN-INTRANET</member>
+              </static>
+            </entry>
+          </address-group>
+          <rulebase>
+            <security>
+              <rules>
+                <entry name="Sendai-to-HQ-Servers" uuid="5c2b1a3e-7d4f-4e9a-9b1c-2d3e4f5a6b7c">
+                  <to>
+                    <member>ZONE-VPN-HQ</member>
+                  </to>
+                  <from>
+                    <member>ZONE-SENDAI-LAN</member>
+                  </from>
+                  <source>
+                    <member>NET-SENDAI-LAN</member>
+                  </source>
+                  <destination>
+                    <member>GRP-HQ-SERVERS</member>
+                  </destination>
+                  <application>
+                    <member>ms-ds-smb</member>
+                    <member>web-browsing</member>
+                  </application>
+                  <service>
+                    <member>application-default</member>
+                  </service>
+                  <action>allow</action>
+                  <description>仙台支店から本社サーバへのアクセス（田中さん依頼 #4512）</description>
+                </entry>
+              </rules>
+            </security>
+            <nat>
+              <rules>
+                <entry name="NAT-SENDAI-INTERNET" uuid="8a9b0c1d-2e3f-4a5b-8c6d-7e8f9a0b1c2d">
+                  <source-translation>
+                    <dynamic-ip-and-port>
+                      <interface-address>
+                        <interface>ethernet1/1</interface>
+                      </interface-address>
+                    </dynamic-ip-and-port>
+                  </source-translation>
+                  <to>
+                    <member>ZONE-WAN</member>
+                  </to>
+                  <from>
+                    <member>ZONE-SENDAI-LAN</member>
+                  </from>
+                  <source>
+                    <member>NET-SENDAI-LAN</member>
+                  </source>
+                  <destination>
+                    <member>any</member>
+                  </destination>
+                  <service>any</service>
+                </entry>
+              </rules>
+            </nat>
+          </rulebase>
+          <import>
+            <network>
+              <interface>
+                <member>ethernet1/1</member>
+                <member>ethernet1/2</member>
+                <member>tunnel.1</member>
+              </interface>
+            </network>
+          </import>
+        </entry>
+      </vsys>
+    </entry>
+  </devices>
+</config>

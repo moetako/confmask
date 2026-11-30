@@ -92,6 +92,9 @@ upgrade-cli mode select receive mgmt-vrf management-vrf default-vrf certificate-
 deep-inspection custom-deep-inspection no-inspection monitor-all wifi-default sniffer-profile
 ro rw read write view iso encryption to from then accept reject next address-family
 ipv4-unicast prefix gateway sequence internal-only super-user read-only unauthorized
+localhost.localdomain trust untrust vpn strict application-default intrazone-default
+interzone-default best-practice alert-only suite-b-gcm-128 suite-b-gcm-256 web-browsing ssl
+panorama predefined virtual-wan-link sdwan
 super_admin prof_admin
 """.split())
 
@@ -182,8 +185,8 @@ _r(r"^[ \t]*(?:hostname|switchname|sysname)[ \t]+", V("HOST"))
 _r(r"\bhost-name[ \t]+", V("HOST"))
 _r(r"^[ \t]*set[ \t]+(?:deviceconfig[ \t]+system[ \t]+)?hostname[ \t]+", V("HOST"))
 _r(r"<hostname>(?P<HOST>[^<\s]+)</hostname>")
-_r(r"^<(?P<HOST>[^<>\s]+)>")                                         # Huawei プロンプト
-_r(r"^(?P<USER>[A-Za-z_][\w.-]*)@(?P<HOST>[A-Za-z][\w.-]*)[>#%]")     # Juniper プロンプト
+_r(r"^<(?=[^<>\s]*[A-Z0-9])(?P<HOST>[A-Za-z][\w.-]*)>")               # Huawei プロンプト（XML のタグは除く）
+_r(r"^(?P<USER>[A-Za-z_][\w.-]*)@(?P<HOST>[A-Za-z][\w.-]*)(?:\([\w-]+\))?[>#%]")  # Juniper / PAN-OS プロンプト
 _r(r"^(?P<HOST>[A-Za-z][\w.-]{1,62})(?:\((?:config|vlan|cfg)[^)\r\n]*\))?[#>]")  # Cisco プロンプト
 _r(r"^(?P<HOST>[A-Za-z][\w.-]{1,62})(?:[ \t]+\([\w-]+\))?[ \t]+[#$][ \t]")       # FortiGate
 _r(r"\bDevice[ \t]+ID[ \t]*:[ \t]*(?P<HOST>[^\s(]+)")                 # CDP
@@ -196,6 +199,7 @@ _r(r"\bdomain-search[ \t]+", V("DOMAIN"))
 _r(r"\bdns[ \t]+domain[ \t]+", V("DOMAIN"))
 _r(r"^[ \t]*set[ \t]+(?:deviceconfig[ \t]+system[ \t]+)?domain[ \t]+", V("DOMAIN"))
 _r(r"<domain>(?P<DOMAIN>[^<\s]+)</domain>")
+_r(r"^[ \t]*domain[ \t]+", V("DOMAIN"), r"[ \t]*;")                     # { } 階層形式（PAN-OS / Juniper）
 
 # --- ユーザ名 ---
 _r(r"^[ \t]*username[ \t]+", V("USER"))
@@ -330,7 +334,7 @@ _r(r"\bsnmp-server[ \t]+host[ \t]+\S+[ \t]+(?:vrf[ \t]+\S+[ \t]+)?(?:(?:informs|
 _r(r"^[ \t]*set[ \t]+(?:psksecret|passwd|password|secret|key|ppk-secret|auth-pwd|authpasswd"
    r"|privpasswd|server-key)[ \t]+(?:ENC[ \t]+)?", SV)
 _r(r'\bENC[ \t]+(?P<SECRET>[^\s"]+?)(?=;?(?:\s|$))')
-_r(r'(?P<SECRET>\$[0-9a-z]{1,2}\$[^\s"]+)')                         # $1$ $6$ $9$ 等のハッシュ
+_r(r'(?P<SECRET>\$[0-9a-z]{1,2}\$[^\s";<]+)')                      # $1$ $6$ $9$ 等のハッシュ
 _r(r"(?P<SECRET>%[\^$@]%[#$@]\S*?%[\^$@]%[#$@])")                    # Huawei 暗号化文字列
 _r(r"(?P<CERT>-----BEGIN [A-Z0-9 ]+-----[\s\S]*?-----END [A-Z0-9 ]+-----)")
 _r(r"^[ \t]*certificate[ \t]+(?:self-signed[ \t]+|ca[ \t]+)?\S+[ \t]*\r?\n"
@@ -341,7 +345,7 @@ _r(r"^[ \t]*certificate[ \t]+(?:self-signed[ \t]+|ca[ \t]+)?\S+[ \t]*\r?\n"
 _r(r"^[ \t]*(?:set[ \t]+)?(?:description|descr|comments?)[ \t]+", DESCV)
 _r(r"\bremark[ \t]+", DESCV)
 _r(r"^[ \t]*(?:snmp-server|snmp-agent[ \t]+sys-info)[ \t]+(?:location|contact)[ \t]+", DESCV)
-_r(r"^[ \t]*(?:set[ \t]+)?(?:location|contact|contact-info)[ \t]+", DESCV)
+_r(r"^[ \t]*(?:set[ \t]+)?(?:location|contact|contact-info|login-banner)[ \t]+", DESCV)
 _r(r"^[ \t]*set[ \t]+alias[ \t]+", DESCV)
 _r(r"^[ \t]*banner[ \t]+\S+[ \t]+(?P<bd>\^C|[^\w\s])(?:\r?\n)?(?P<DESC>[\s\S]*?)(?:\r?\n)?(?P=bd)")
 _r(r"^[ \t]*banner[ \t]+(?:motd|login|exec|asdm)[ \t]+(?P<DESC>[A-Za-z0-9][^\r\n]*?)[ \t]*\r?$")
@@ -354,6 +358,81 @@ _r(r"^[ \t]*bgp[ \t]+(?P<ASN>\d+)\b")
 _r(r"\b(?:remote-as|local-as|peer-as|as-number|autonomous-system)[ \t]+(?P<ASN>\d+)\b")
 _r(r"^[ \t]*set[ \t]+(?:as|remote-as|local-as)[ \t]+(?P<ASN>\d+)\b")
 _r(r"\bconfederation[ \t]+(?:identifier|peers)[ \t]+(?P<ASN>\d+)\b")
+
+# --- Palo Alto（PAN-OS）: set 形式・show system info ---
+_PAN_SET = (r"^[ \t]*set[ \t]+(?:(?:vsys[ \t]+\S+|shared|device-group[ \t]+\S+"
+            r"|template[ \t]+\S+[ \t]+config)[ \t]+)?")
+_r(_PAN_SET, r"(?:address|address-group|service|service-group|zone|tag|application|application-group"
+   r"|application-filter|schedule|external-list|profile-group|region)[ \t]+", V("NAME"))
+_r(r"\bmgt-config[ \t]+users[ \t]+", V("USER"))
+_r(r"\blocal-user-database[ \t]+user[ \t]+", V("USER"))
+_r(r"\brulebase[ \t]+\S+[ \t]+rules[ \t]+", V("NAME"))
+_r(r"\bike[ \t]+gateway[ \t]+", V("NAME"))
+_r(r"\bike-gateway[ \t]+", V("NAME"))
+_r(r"\btunnel[ \t]+ipsec[ \t]+", V("NAME"))
+_r(r"\bvirtual-router[ \t]+", V("NAME"))
+_r(r"\bstatic-route[ \t]+", V("NAME"))
+_r(r"\bpeer-group[ \t]+\S+[ \t]+peer[ \t]+", V("NAME"))
+_r(r"\b(?:ike|ipsec|global-protect)-crypto-profiles[ \t]+", V("NAME"))
+_r(r"\bserver-profile[ \t]+\S+[ \t]+", V("NAME"))
+_r(r"\bserver-profile[ \t]+\S+[ \t]+\S+[ \t]+server[ \t]+", V("NAME"))
+_r(r"\bauthentication-profile[ \t]+", V("NAME"))
+_r(r"\bshared[ \t]+certificate[ \t]+", V("NAME"))
+_r(r"\bglobal-protect-(?:portal|gateway)[ \t]+", V("NAME"))
+_r(r"\binterface-management-profile[ \t]+", V("NAME"))
+_r(r"\bprofiles[ \t]+(?:virus|spyware|vulnerability|url-filtering|file-blocking|wildfire-analysis"
+   r"|data-filtering|dos-protection)[ \t]+", V("NAME"))
+_r(r"^[ \t]*(?i:hostname|devicename)[ \t]*:[ \t]*(?P<HOST>\S+)")        # show system info
+_r(r"\bphash[ \t]+", SV)
+_r(r"\bpre-shared-key[ \t]+key[ \t]+", SV)
+_r(r"\b(?:snmp-community-string|authentication-password|privacy-password|bind-password)[ \t]+", SV)
+_r(r"(?P<SECRET>-AQ==[A-Za-z0-9+/=]+)")                               # PAN-OS の暗号化文字列
+_r(r"^[ \t]*set[ \t]+[^\r\n]*?\b(?:description|comment|login-banner|location|contact)[ \t]+", DESCV)
+_r(r"^[ \t]*set[ \t]+[^\r\n]*\bserver-profile[ \t]+ldap[ \t]+\S+[ \t]+(?:base|bind-dn)[ \t]+", DESCV)
+
+# --- Palo Alto（PAN-OS）: XML の要素の中身 ---
+_r(r"<(?P<xs>phash|password|key|secret|snmp-community-string|authentication-password"
+   r"|privacy-password|auth-password|priv-password|bind-password|passphrase|shared-secret"
+   r"|api-key|psk)>(?P<SECRET>[^<]+)</(?P=xs)>")
+_r(r"<(?P<xd>description|comment|login-banner|location|contact|bind-dn|base)>"
+   r"(?P<DESC>[^<]+)</(?P=xd)>")
+_r(r"<username>(?P<USER>[^<\s]+)</username>")
+_r(r"<(?:local-as|peer-as)>(?P<ASN>\d+)</")
+
+# PAN-OS の XML: <entry name="..."> のタグ（名前は Masker._xml_entries で親の要素から判断）
+XML_TOKEN_RX = re.compile(
+    r"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[?!][^>]*>"
+    r"|<(?P<close>/)?(?P<tag>[A-Za-z_][\w.:-]*)(?P<attrs>(?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(?P<self>/)?>")
+XML_NAME_ATTR_RX = re.compile(r"""\bname=(?:"(?P<d>[^"]*)"|'(?P<s>[^']*)')""")
+
+# { } の階層形式（PAN-OS の show config running、Juniper）: 親ブロック → (種類, 必要な祖先ブロック)
+BRACE_CONTAINERS = {
+    "address": ("NAME", None), "address-group": ("NAME", None), "service": ("NAME", None),
+    "service-group": ("NAME", None), "zone": ("NAME", None), "tag": ("NAME", None),
+    "rules": ("NAME", None), "application": ("NAME", None), "application-group": ("NAME", None),
+    "application-filter": ("NAME", None), "schedule": ("NAME", None),
+    "external-list": ("NAME", None), "profile-group": ("NAME", None), "region": ("NAME", None),
+    "gateway": ("NAME", "ike"), "ipsec": ("NAME", "tunnel"),
+    "virtual-router": ("NAME", None), "static-route": ("NAME", None),
+    "peer-group": ("NAME", "bgp"), "peer": ("NAME", "bgp"),
+    "users": ("USER", "mgt-config"), "user": ("USER", "local-user-database"),
+    "ike-crypto-profiles": ("NAME", None), "ipsec-crypto-profiles": ("NAME", None),
+    "global-protect-crypto-profiles": ("NAME", None), "authentication-profile": ("NAME", None),
+    "certificate": ("NAME", None), "certificate-profile": ("NAME", None),
+    "ssl-tls-service-profile": ("NAME", None), "interface-management-profile": ("NAME", None),
+    "global-protect-portal": ("NAME", None), "global-protect-gateway": ("NAME", None),
+    "device-group": ("NAME", None), "template": ("NAME", None), "template-stack": ("NAME", None),
+    "virus": ("NAME", "profiles"), "spyware": ("NAME", "profiles"),
+    "vulnerability": ("NAME", "profiles"), "url-filtering": ("NAME", "profiles"),
+    "file-blocking": ("NAME", "profiles"), "wildfire-analysis": ("NAME", "profiles"),
+    "data-filtering": ("NAME", "profiles"),
+    "ldap": ("NAME", "server-profile"), "radius": ("NAME", "server-profile"),
+    "tacplus": ("NAME", "server-profile"), "kerberos": ("NAME", "server-profile"),
+    "server": ("NAME", "server-profile"),
+    "syslog": ("NAME", "log-settings"), "snmptrap": ("NAME", "log-settings"),
+    "email": ("NAME", "log-settings"), "http": ("NAME", "log-settings"),
+    "routing-instances": ("NAME", None),
+}
 
 # --- FortiGate: config ブロック内の edit 名 ---
 FORTI_EDIT_BLOCKS = {
@@ -411,6 +490,45 @@ def is_ip(s: str) -> bool:
         return True
     except ValueError:
         return False
+
+
+# インターフェース名（ethernet1/1、ae1、tunnel.1 など）と vsys1 は固有情報ではないのでマスクしない
+IFACE_NAME_RX = re.compile(
+    r"(?:ethernet\d+/\d+(?:/\d+)?|ae\d+|tunnel|loopback|vlan|mgt|ha\d(?:-[ab])?)(?:\.\d+)?|vsys\d+",
+    re.I)
+
+
+def looks_like_ip_value(v: str) -> bool:
+    """10.0.0.0/24 や 10.0.0.1-10.0.0.9 のように、IP アドレスで書かれた値か（IP として別に置き換える）。"""
+    if is_ip(v):
+        return True
+    if "/" in v:
+        a, _, plen = v.partition("/")
+        return plen.isdigit() and is_ip(a)
+    if "-" in v:
+        a, _, b = v.partition("-")
+        return is_ip(a) and is_ip(b)
+    return False
+
+
+def trie_pattern(words) -> str:
+    """多数の文字列を、共通の先頭部分をまとめた正規表現にする（候補が数千あっても速く照合できる）。
+    長い候補を優先して照合する。"""
+    root: dict = {}
+    for w in words:
+        node = root
+        for ch in w:
+            node = node.setdefault(ch, {})
+        node[""] = {}
+
+    def build(node) -> str:
+        alts = [re.escape(ch) + build(child) for ch, child in sorted(node.items()) if ch]
+        if not alts:
+            return ""
+        body = alts[0] if len(alts) == 1 else "(?:" + "|".join(alts) + ")"
+        return f"(?:{body})?" if "" in node else body
+
+    return build(root)
 
 
 def is_public_asn(n: int) -> bool:
@@ -695,7 +813,7 @@ class Masker:
         low = v.lower()
         if low in self.ignore_lower or PLACEHOLDER_RX.fullmatch(v):
             return None
-        if is_ip(v) or MAC_FULL.fullmatch(v):
+        if looks_like_ip_value(v) or MAC_FULL.fullmatch(v) or IFACE_NAME_RX.fullmatch(v):
             return None
         if not re.search(r"[A-Za-z0-9]", v) and not re.search(r"[^\x00-\x7f]", v):
             return None
@@ -726,6 +844,70 @@ class Masker:
                     cat = FORTI_SETNAME_BLOCKS.get(path)
                 if cat and cat not in self.keep:
                     out.append((m.start(g), m.end(g), cat, m.group(g)))
+        return out
+
+    def _xml_entries(self, text):
+        """PAN-OS の XML: <entry name="..."> の名前を、親の要素から種類を判断して検出する。"""
+        out = []
+        if "<entry" not in text:
+            return out
+        stack: list[str] = []
+        for m in XML_TOKEN_RX.finditer(text):
+            tag = m.group("tag")
+            if tag is None:
+                continue
+            if m.group("close"):
+                if tag in stack:
+                    while stack and stack.pop() != tag:
+                        pass
+                continue
+            if tag == "entry":
+                a = XML_NAME_ATTR_RX.search(m.group("attrs"))
+                if a:
+                    g = "d" if a.group("d") is not None else "s"
+                    val = a.group(g)
+                    parent = stack[-1] if stack else ""
+                    if parent == "users" and "mgt-config" in stack:
+                        cat = "USER"
+                    elif parent == "user" and "local-user-database" in stack:
+                        cat = "USER"
+                    elif parent == "devices" and val.isdigit():
+                        cat = "SERIAL"           # Panorama のコンフィグではシリアル番号
+                    else:
+                        cat = "NAME"
+                    if cat not in self.keep:
+                        start = m.start("attrs") + a.start(g)
+                        out.append((start, start + len(val), cat, val))
+            if not m.group("self"):
+                stack.append(tag)
+        return out
+
+    def _brace_blocks(self, text):
+        """{ } で書かれた階層形式（PAN-OS の show config running、Juniper）のブロック名を検出する。"""
+        out = []
+        if not re.search(r"\{[ \t]*\r?$", text, re.M):
+            return out
+        stack: list[str] = []
+        for m in re.finditer(r"^[^\r\n]*", text, re.M):
+            line = m.group(0)
+            s = line.strip()
+            if not s:
+                continue
+            opens, closes = s.count("{"), s.count("}")
+            if s.endswith("{") and opens == 1 and closes == 0:
+                head = s[:-1].strip()
+                mm = re.fullmatch(r'"([^"]+)"|([^\s{};"]+)', head)
+                if mm:
+                    val = mm.group(1) if mm.group(1) is not None else mm.group(2)
+                    rule = BRACE_CONTAINERS.get(stack[-1]) if stack else None
+                    if rule and (rule[1] is None or rule[1] in stack) and rule[0] not in self.keep:
+                        start = m.start() + line.index(val)
+                        out.append((start, start + len(val), rule[0], val))
+                    stack.append(val)
+                else:
+                    stack.append(head.split()[0].strip('"') if head else "")
+            elif s.startswith("}") and closes == 1 and opens == 0 and stack:
+                stack.pop()
         return out
 
     def _collect_networks(self, text):
@@ -768,7 +950,7 @@ class Masker:
                         continue
                     sp = (m.start(g), m.end(g), cat, val)
                     (hard if cat in SPAN_ONLY else ents).append(sp)
-        for sp in self._forti(text):
+        for sp in self._forti(text) + self._xml_entries(text) + self._brace_blocks(text):
             (hard if sp[2] in SPAN_ONLY else ents).append(sp)
 
         # 説明文・秘密情報・AS番号
@@ -856,7 +1038,13 @@ class Masker:
         lits = sorted({e.original for e in self.ent_by_orig.values() if e.scope == "global"},
                       key=len, reverse=True)
         if lits:
-            alts.append("(?P<lit>" + "|".join(lit_pattern(s) for s in lits) + ")")
+            simple = [x for x in lits if re.fullmatch(rf"[{AW}](?:.*[{AW}])?", x, re.S)]
+            other = [x for x in lits if x not in set(simple)]
+            parts = []
+            if simple:
+                parts.append(rf"(?<![{AW}-])(?:{trie_pattern(simple)})(?![{AW}-])")
+            parts += [lit_pattern(x) for x in other]
+            alts.append("(?P<lit>" + "|".join(parts) + ")")
         if "UUID" not in self.keep:
             alts.append(f"(?P<uuid>{UUID_RX})")
         if "MAC" not in self.keep:
@@ -1153,6 +1341,18 @@ def expand_inputs(patterns: list[str]) -> list[Path]:
     return out
 
 
+def xml_error(text: str) -> str | None:
+    """XML として読めなければ、その理由を返す（XML でないファイルは None）。"""
+    if not re.match(r"\s*(?:<\?xml|<[A-Za-z])", text):
+        return None
+    import xml.etree.ElementTree as ET
+    try:
+        ET.fromstring(text.encode("utf-8"))
+        return None
+    except ET.ParseError as ex:
+        return str(ex)
+
+
 def unique_path(dst: Path, used: set) -> Path:
     """同じ実行の中で出力ファイル名が重なったら、_2, _3 … を付けて上書きを防ぐ。"""
     base, ext = split_ext(dst.name)
@@ -1190,7 +1390,7 @@ def leak_check(masker: Masker, results: list, limit: int = 20) -> list[str]:
     if not targets:
         return []
     # 境界なしの部分一致で探す（例: TKY-SW01_backup のように別の語に埋もれた値も報告する）
-    rx = re.compile("|".join(re.escape(o) for o in sorted(targets, key=len, reverse=True)))
+    rx = re.compile(trie_pattern(targets))
     found, seen = [], set()
     for fname, masked_text in results:
         starts = Masker._line_starts(masked_text)
@@ -1293,6 +1493,8 @@ def cmd_mask(args) -> int:
         print("\n[確認]")
         unm = Unmasker(new_map)
         for p, text, masked, dst, _ in results:
+            if xml_error(text) is None and xml_error(masked) is not None:
+                print(f"  [NG] {disp(dst)}: マスクしたら XML として読めなくなりました（{xml_error(masked)}）")
             back = unm.unmask(masked)
             if back == text:
                 print(f"  [OK] {disp(dst)}: 元に戻すと、{disp(p)} と完全に一致します")

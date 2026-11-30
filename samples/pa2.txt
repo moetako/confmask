@@ -1,0 +1,62 @@
+admin@PA-KOBE-FW01> set cli config-output-format set
+admin@PA-KOBE-FW01> configure
+Entering configuration mode
+[edit]
+admin@PA-KOBE-FW01# show
+set deviceconfig system hostname PA-KOBE-FW01
+set deviceconfig system domain kobe.acme-tokyo.co.jp
+set deviceconfig system ip-address 172.22.99.10
+set deviceconfig system netmask 255.255.255.0
+set deviceconfig system default-gateway 172.22.99.1
+set deviceconfig system login-banner "ACME Kobe Branch - Authorized access only"
+set deviceconfig system snmp-setting snmp-system location "Kobe Sannomiya Bldg 4F"
+set deviceconfig system snmp-setting snmp-system contact noc@acme-tokyo.co.jp
+set deviceconfig system snmp-setting access-setting version v2c snmp-community-string KobePaloRO
+set mgt-config users admin phash $5$abcdefgh$1a2b3c4d5e6f7g8h9i0jKLMNOPQRSTUVWXYZabcdefg
+set mgt-config users admin permissions role-based superuser yes
+set mgt-config users yamamoto.t phash $5$hgfedcba$ZYXWVUTSRQPONMLKjihgfedcba0987654321zyxwvu
+set mgt-config users yamamoto.t permissions role-based superuser yes
+set shared local-user-database user gp-kobe-user01 phash $1$zxcvbnma$QwErTyUiOpAsDfGhJkLzX.
+set network interface ethernet ethernet1/1 layer3 ip 198.51.100.50/29
+set network interface ethernet ethernet1/1 comment "WAN to KDDI (回線ID: KDDI-KOBE-7788)"
+set network interface ethernet ethernet1/2 layer3 ip 172.22.10.1/24
+set network interface tunnel units tunnel.1 ip 169.254.30.2/30
+set network ike gateway GW-KOBE-TO-HQ authentication pre-shared-key key -AQ==a29iZXByZXNoYXJlZGtleTEyMzQ1Njc4OQ==ZXhhbXBsZQ==
+set network ike gateway GW-KOBE-TO-HQ peer-address ip 203.0.113.10
+set network ike gateway GW-KOBE-TO-HQ local-address interface ethernet1/1
+set network tunnel ipsec IPSEC-KOBE-TO-HQ auto-key ike-gateway GW-KOBE-TO-HQ
+set network tunnel ipsec IPSEC-KOBE-TO-HQ tunnel-interface tunnel.1
+set network virtual-router VR-KOBE interface [ ethernet1/1 ethernet1/2 tunnel.1 ]
+set network virtual-router VR-KOBE routing-table ip static-route DEFAULT-TO-KDDI destination 0.0.0.0/0
+set network virtual-router VR-KOBE routing-table ip static-route DEFAULT-TO-KDDI nexthop ip-address 198.51.100.49
+set network virtual-router VR-KOBE protocol bgp local-as 65040
+set network virtual-router VR-KOBE protocol bgp peer-group PG-KOBE-HQ peer tokyo-core peer-as 2914
+set network virtual-router VR-KOBE protocol bgp peer-group PG-KOBE-HQ peer tokyo-core peer-address ip 169.254.30.1
+set zone ZONE-KOBE-LAN network layer3 ethernet1/2
+set zone ZONE-WAN network layer3 ethernet1/1
+set zone ZONE-VPN-HQ network layer3 tunnel.1
+set address NET-KOBE-LAN ip-netmask 172.22.10.0/24
+set address SRV-KOBE-PRINT01 ip-netmask 172.22.10.20/32
+set address SRV-KOBE-PRINT01 description "神戸支店 複合機（2F 総務）"
+set address-group GRP-KOBE-SERVERS static SRV-KOBE-PRINT01
+set rulebase security rules Kobe-to-HQ from ZONE-KOBE-LAN
+set rulebase security rules Kobe-to-HQ to ZONE-VPN-HQ
+set rulebase security rules Kobe-to-HQ source NET-KOBE-LAN
+set rulebase security rules Kobe-to-HQ destination any
+set rulebase security rules Kobe-to-HQ application [ ms-ds-smb web-browsing ]
+set rulebase security rules Kobe-to-HQ service application-default
+set rulebase security rules Kobe-to-HQ action allow
+set rulebase security rules Kobe-to-HQ description "神戸支店から本社へのアクセス"
+[edit]
+admin@PA-KOBE-FW01# exit
+admin@PA-KOBE-FW01> show system info
+
+hostname: PA-KOBE-FW01
+ip-address: 172.22.99.10
+netmask: 255.255.255.0
+default-gateway: 172.22.99.1
+mac-address: 00:1b:17:4a:5c:6d
+model: PA-440
+serial: 013201012345
+sw-version: 10.2.4
+devicename: PA-KOBE-FW01

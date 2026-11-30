@@ -160,6 +160,27 @@ python confmask.py mask TKY-CORE-SW01.cfg
 `HOST-0001.masked.cfg` ができます。AI の回答は `TKY-CORE-SW01.ai.txt` のように元の名前で保存して構いません。
 `python confmask.py restore TKY-CORE-SW01.ai.txt` で `TKY-CORE-SW01.ai.restored.txt` ができます。
 
+### Palo Alto のコンフィグをマスクしたい
+
+Palo Alto（PAN-OS）のコンフィグは、次のどの取り出し方で保存したファイルでも、ほかの機器と同じコマンドでマスクできます。
+
+| 取り出し方 | 保存されるファイル（サンプル） |
+|---|---|
+| Web 画面の Device > Setup > Operations で「Export named configuration snapshot」 | XML 形式（`samples\pa1.xml`） |
+| CLI で `set cli config-output-format set` を実行してから `configure` → `show` の表示を保存 | set 形式（`samples\pa2.txt`） |
+| CLI で `configure` → `show` の表示をそのまま保存 | `{ }` で囲まれた形式（`samples\pa3.txt`） |
+
+```
+python confmask.py mask pa1.xml
+```
+
+`pa1.masked.xml` ができます。XML の形はそのまま保つので、AI に XML として読ませることができます
+（マスクしたあとも XML として読めるかを、自動で確認します）。
+
+- アドレス・アドレスグループ・ゾーン・ルール・IKE ゲートウェイ・仮想ルータなどの名前は NAME、管理者とローカルユーザは USER としてマスクします
+- `-AQ==` で始まる暗号化されたパスワードや事前共有鍵、パスワードのハッシュ（`phash`）は SECRET としてマスクします
+- `ethernet1/1` や `tunnel.1` などのインターフェース名、`vsys1`、`default` などの既定の名前はそのまま残します
+
 ### マスクしたくない項目がある
 
 `--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
@@ -254,12 +275,12 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
 | FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
 | EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
-| USER | ユーザ名（username、local-user、FortiGate の管理者など） | `netadmin01` → `USER-0001` |
+| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者など） | `netadmin01` → `USER-0001` |
 | SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
 | UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
-| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、FortiGate のアドレス名など） | `ACL-SALES-IN` → `NAME-0001` |
+| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、FortiGate・Palo Alto のアドレス名・ルール名など） | `ACL-SALES-IN` → `NAME-0001` |
 | DESC | 説明文（description、remark、banner、snmp location など） | `To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` → `DESC-0001` |
-| SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001` |
+| SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001`、`-AQ==c2Vj…` → `SECRET-0005` |
 | CERT | 証明書のデータ | 証明書の 16 進データ → `CERT-0001` |
 | ASN | パブリック AS 番号（64512〜65534 などのプライベート AS は残す） | `2914` → `4200000001` |
 | IPV4 | IPv4 アドレス | `10.20.10.1` → `10.189.12.1` |
@@ -274,7 +295,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
   FortiGate の `config system admin` のようなコマンドの一部は置き換えません。
 - 説明文（DESC）、パスワード（SECRET）、証明書（CERT）、AS 番号（ASN）も、見つけた行だけを置き換えます。
 
-対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Juniper（階層形式・set 形式）、Huawei / H3C。
+対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Palo Alto（XML・set 形式・`{ }` 形式）、Juniper（階層形式・set 形式）、Huawei / H3C。
 文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
 
 ---
@@ -310,6 +331,7 @@ mask のあとに自動で確認し、結果を表示します。
 | `[OK] マスクしたファイルに、見つけた固有情報は残っていません` | 見つけた固有情報は、すべて置き換わっている | なし |
 | `[要確認] マスクしたファイルに、元の値が残っている可能性があります` と、ファイル名・行番号 | 別の語の一部（例: `TKY-CORE-SW01_backup`）として元の値が残っている | その行を確認し、必要なら `rules.json` の `words` に追加して mask をやり直す |
 | `[NG] … 元に戻した結果が ○ 行目で一致しません` | 元に戻せない箇所がある（まれ） | 表示された行を確認する |
+| `[NG] … マスクしたら XML として読めなくなりました` | マスクで XML の形が崩れた（まれ） | そのファイルは AI に渡さず、表示された内容を確認する |
 
 ---
 
@@ -371,6 +393,9 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 | `samples\router2.cfg` | Huawei |
 | `samples\fw1.conf` | FortiGate（VPN 接続先が `router1.cfg` の WAN アドレス） |
 | `samples\srx1.conf` | Juniper SRX |
+| `samples\pa1.xml` | Palo Alto（XML 形式。VPN 接続先が `router1.cfg` の WAN アドレス） |
+| `samples\pa2.txt` | Palo Alto（set 形式と `show system info` の表示） |
+| `samples\pa3.txt` | Palo Alto（`{ }` で囲まれた形式） |
 
 1. マスクする
 

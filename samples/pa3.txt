@@ -1,0 +1,108 @@
+admin@PA-NAHA-FW01(active)> configure
+Entering configuration mode
+[edit]
+admin@PA-NAHA-FW01(active)# show
+deviceconfig {
+  system {
+    ip-address 172.23.99.10;
+    netmask 255.255.255.0;
+    hostname PA-NAHA-FW01;
+    domain naha.acme-tokyo.co.jp;
+    default-gateway 172.23.99.1;
+    login-banner "ACME Naha Branch - Authorized access only";
+    snmp-setting {
+      snmp-system {
+        location "Naha Kumoji Bldg 3F";
+      }
+      access-setting {
+        version {
+          v2c {
+            snmp-community-string NahaPaloRO;
+          }
+        }
+      }
+    }
+  }
+}
+mgt-config {
+  users {
+    admin {
+      phash $5$aaaabbbb$CcDdEeFfGgHhIiJjKkLlMmNnOoPpQqRrSsTtUuVvWwX;
+    }
+    higa.r {
+      phash $5$zzzzyyyy$XxWwVvUuTtSsRrQqPpOoNnMmLlKkJjIiHhGgFfEeD;
+    }
+  }
+}
+shared {
+  local-user-database {
+    user {
+      gp-naha-user01 {
+        phash $1$abcdefgh$IjKlMnOpQrStUvWxYz0123.;
+      }
+    }
+  }
+}
+network {
+  ike {
+    gateway {
+      GW-NAHA-TO-HQ {
+        authentication {
+          pre-shared-key {
+            key -AQ==bmFoYXByZXNoYXJlZGtleQ==ZXhhbXBsZTI=;
+          }
+        }
+        peer-address {
+          ip 203.0.113.10;
+        }
+      }
+    }
+  }
+  virtual-router {
+    VR-NAHA {
+      protocol {
+        bgp {
+          local-as 65050;
+          peer-group {
+            PG-NAHA-HQ {
+              peer {
+                tokyo-core {
+                  peer-as 2914;
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+vsys {
+  vsys1 {
+    zone {
+      ZONE-NAHA-LAN {
+        network {
+          layer3 ethernet1/2;
+        }
+      }
+    }
+    address {
+      "SRV NAHA FILE01" {
+        ip-netmask 172.23.10.15/32;
+        description "那覇支店 ファイルサーバ";
+      }
+    }
+    rulebase {
+      security {
+        rules {
+          Naha-to-HQ {
+            from ZONE-NAHA-LAN;
+            source "SRV NAHA FILE01";
+            action allow;
+          }
+        }
+      }
+    }
+  }
+}
+[edit]
