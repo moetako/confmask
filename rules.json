@@ -1,0 +1,11 @@
+{
+  "words": {
+    "NAME": ["ProjectFalcon", "東京本社"],
+    "HOST": ["peer-router-01"]
+  },
+  "patterns": [
+    {"regex": "回線ID[:：]\\s*(?P<SERIAL>\\S+)"}
+  ],
+  "ignore": ["DATA", "VOICE"],
+  "no_mask": []
+}

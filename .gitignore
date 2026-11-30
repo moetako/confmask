@@ -1,0 +1,14 @@
+# 対応表（元の値・パスワードが入っているため、絶対にコミットしない）
+mask_map.json
+mask_map.csv
+*_map.json
+*_map.csv
+
+# confmask が作るファイル（マスク済み・AI の回答・元に戻したもの）
+*.masked.*
+*.restored.*
+*.ai.*
+
+# Python
+__pycache__/
+*.pyc

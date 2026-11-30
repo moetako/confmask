@@ -1,0 +1,391 @@
+# confmask — コンフィグのマスク／復元ツール
+
+AI にコンフィグを見せる前に、ホスト名・IP アドレス・ユーザ名などの固有情報を別の値に置き換え（**マスク**）、
+AI の回答を元の値に戻す（**復元**）ためのツールです。
+
+- Python 3.8 以上があれば動きます（追加のインストールは不要です）
+- Windows で `python` が見つからないと表示される場合は、`python` を `py` に読み替えてください
+- このページのコマンドは Windows の例です。Mac / Linux では、フォルダ名を自分のものに、`\` を `/` に読み替えてください
+- `confmask.py` を別のフォルダに置いた場合は、`python C:\tools\confmask.py mask router1.cfg` のように場所を付けて実行します
+
+---
+
+## 使い方（3 ステップ）
+
+`C:\work` フォルダに、`confmask.py` とマスクしたいコンフィグ `router1.cfg` を置いた例で説明します。
+
+```
+C:\work
+├─ confmask.py
+└─ router1.cfg
+```
+
+### ステップ 1　マスクする
+
+```
+cd C:\work
+python confmask.py mask router1.cfg
+```
+
+`router1.cfg` と同じフォルダに、次のファイルができます。
+
+```
+C:\work
+├─ confmask.py
+├─ router1.cfg           元のコンフィグ（変更されません）
+├─ router1.masked.cfg    マスクしたコンフィグ     ← AI に渡すのはこれだけ
+├─ mask_map.json         対応表（ステップ 3 で使う） ← AI に渡さない
+└─ mask_map.csv          対応表を Excel で見る用     ← AI に渡さない
+```
+
+`router1.masked.cfg` の中は、次のように置き換わっています。
+
+| router1.cfg（元） | router1.masked.cfg（マスク後） |
+|---|---|
+| `hostname TKY-CORE-SW01` | `hostname HOST-0001` |
+| `enable secret 9 $9$abcDEFghiJKL$XyZ01…` | `enable secret 9 SECRET-0001` |
+| `ip address 10.20.10.1 255.255.255.0` | `ip address 10.189.12.1 255.255.255.0` |
+| `ip access-group ACL-SALES-IN in` | `ip access-group NAME-0001 in` |
+| `description To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` | `description DESC-0001` |
+
+※ IP アドレスの置き換え先（この例では `10.189.…`）は、対応表を作るときにランダムに決まります。
+
+画面には、作ったファイルと次にやることが表示されます（一部抜粋）。
+
+```
+[マスク完了]
+  router1.cfg  →  router1.masked.cfg
+  対応表: mask_map.json、mask_map.csv
+
+[確認]
+  [OK] router1.masked.cfg: 元に戻すと、router1.cfg と完全に一致します
+  [OK] マスクしたファイルに、見つけた固有情報は残っていません
+
+[次にやること]
+  1. AI に渡す: router1.masked.cfg
+     （mask_map.json と mask_map.csv は AI に渡さないでください）
+  2. AI の回答を「router1.ai.txt」などの名前で保存する
+  3. 元に戻す: python confmask.py restore router1.ai.txt
+```
+
+### ステップ 2　AI に渡して、回答を保存する
+
+1. `router1.masked.cfg` を AI にアップロードして質問します。
+2. AI の回答をメモ帳などに貼り付け、同じフォルダに `router1.ai.txt` という名前で保存します。
+   （AI が修正後のコンフィグを返した場合は `router1.ai.cfg` のような名前でも構いません）
+
+```
+C:\work
+├─ （ステップ 1 のファイル）
+└─ router1.ai.txt        AI の回答（HOST-0001 などのマスク後の値で書かれている）
+```
+
+### ステップ 3　AI の回答を元に戻す
+
+```
+python confmask.py restore router1.ai.txt
+```
+
+同じフォルダの `mask_map.json` を自動で使って、元の値に戻したファイルを作ります。
+
+```
+C:\work
+├─ （ステップ 1 のファイル）
+├─ router1.ai.txt             AI の回答（マスク後の値のまま）
+└─ router1.ai.restored.txt    元の値に戻した回答  ← これを読む
+```
+
+| router1.ai.txt（AI の回答） | router1.ai.restored.txt（元に戻した回答） |
+|---|---|
+| `HOST-0001 の Vlan10 (10.189.12.1/24) に適用している NAME-0001 は…` | `TKY-CORE-SW01 の Vlan10 (10.20.10.1/24) に適用している ACL-SALES-IN は…` |
+| `SNMP コミュニティ SECRET-0006 は推測されやすいため…` | `SNMP コミュニティ AcmeR0nly は推測されやすいため…` |
+
+---
+
+## ファイル名の決まり
+
+作るファイルには元のファイル名（`router1`）を先頭に付けるので、どのファイルから作ったかが分かります。
+
+| ファイル | 作るのは | 中身 | AI に渡す |
+|---|---|---|---|
+| `router1.cfg` | あなた | 元のコンフィグ | × |
+| `router1.masked.cfg` | ステップ 1（mask） | マスクしたコンフィグ | ○ |
+| `mask_map.json` | ステップ 1（mask） | 対応表（元に戻すときに使う） | × |
+| `mask_map.csv` | ステップ 1（mask） | 対応表（Excel で確認する用） | × |
+| `router1.ai.txt` | あなた | AI の回答 | − |
+| `router1.ai.restored.txt` | ステップ 3（restore） | 元の値に戻した AI の回答 | − |
+
+対応表（`mask_map.json`）はフォルダに 1 つです。同じフォルダのコンフィグは、すべてこの対応表を使います。
+
+---
+
+## こんなときは
+
+### 複数のコンフィグをまとめてマスクしたい
+
+```
+python confmask.py mask router1.cfg fw1.conf
+```
+
+`router1.masked.cfg` と `fw1.masked.conf` ができます。対応表 `mask_map.json` は 2 つで共通です。
+たとえば `fw1.conf` の VPN 接続先 `203.0.113.10` は `router1.cfg` の WAN アドレスと同じなので、
+どちらのファイルでも同じ値（例: `219.51.230.10`）に置き換わり、AI が装置間のつながりを読み取れます。
+
+`*` を使って、フォルダ内のファイルをまとめて指定することもできます（Windows でも使えます）。
+
+```
+python confmask.py mask *.cfg
+```
+
+`router1.masked.cfg` のようなマスク済みのファイルは、自動で対象外になります。
+
+### 後からコンフィグを追加したい
+
+同じフォルダで実行すると、`mask_map.json` を引き継ぎます。
+
+```
+python confmask.py mask router2.cfg
+```
+
+`router1.cfg` と同じホスト名や IP アドレスは、`router1.masked.cfg` と同じ値に置き換わります。
+
+### ファイル名にホスト名や IP アドレスが入っている
+
+ファイル名も AI に見えるため、ファイル名の中の固有情報も自動でマスクします。
+
+```
+python confmask.py mask TKY-CORE-SW01.cfg
+```
+
+`HOST-0001.masked.cfg` ができます。AI の回答は `TKY-CORE-SW01.ai.txt` のように元の名前で保存して構いません。
+`python confmask.py restore TKY-CORE-SW01.ai.txt` で `TKY-CORE-SW01.ai.restored.txt` ができます。
+
+### マスクしたくない項目がある
+
+`--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
+
+```
+python confmask.py mask router1.cfg --no-mask DESC,ASN
+```
+
+この例では、説明文（DESC）と AS 番号（ASN）をそのまま残します。
+説明文の中のホスト名はマスクされますが、拠点名などは残ります
+（`To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` → `To HOST-0002 Gi1/0/48 (東京本社 3F)`）。
+残したくない語は、次の `rules.json` に追加してください。
+
+### 自動で見つからない名前（案件名・拠点名・顧客名など）をマスクしたい
+
+付属の `rules.json` に書いて、`--rules` を付けて実行します。
+
+1. `rules.json` をメモ帳などで開き、`words` の中を自分のマスクしたい名前に書き換えて保存する
+2. 次のコマンドを実行する
+
+```
+python confmask.py mask router1.cfg --rules rules.json
+```
+
+`rules.json` の中身:
+
+```json
+{
+  "words": {
+    "NAME": ["ProjectFalcon", "東京本社"],
+    "HOST": ["peer-router-01"]
+  },
+  "patterns": [
+    {"regex": "回線ID[:：]\\s*(?P<SERIAL>\\S+)"}
+  ],
+  "ignore": ["DATA", "VOICE"],
+  "no_mask": []
+}
+```
+
+| 項目 | 書くもの | この例の意味 |
+|---|---|---|
+| `words` | 必ずマスクする語。種類ごとに書く（大文字・小文字は区別します。日本語も使えます） | `ProjectFalcon` と `東京本社` を NAME として、`peer-router-01` を HOST としてマスクする |
+| `patterns` | 正規表現でマスクする場所を指定する場合。`(?P<種類>…)` で囲んだ部分をマスクします | `回線ID: KDDI-12345678` の `KDDI-12345678` を SERIAL としてマスクする |
+| `ignore` | マスクしない語 | VLAN 名の `DATA` と `VOICE` はマスクしない |
+| `no_mask` | マスクしない種類（`--no-mask` と同じ） | なし |
+
+### AI が新しい IP アドレスを書いてきた
+
+ステップ 3 で、対応表にない IP アドレスは書き換えずにそのまま残し、画面に一覧を表示します。
+
+```
+[復元]
+  router1.ai.txt  →  router1.ai.restored.txt　（対応表: mask_map.json）
+    [確認] 対応表にない IP アドレスがあります（AI が新しく書いた値の可能性があるため、そのまま残しています）:
+      10.189.12.5
+      8.8.8.8
+```
+
+AI がマスク後のアドレスを元に新しいアドレスを提案した場合（例: `10.189.12.1` と同じセグメントに `10.189.12.5` を追加）は、
+`--restore-new-ips` を付けると元のアドレスに計算して戻せます（`10.189.12.5` → `10.20.10.5`）。
+
+```
+python confmask.py restore router1.ai.txt --restore-new-ips
+```
+
+ただし、`8.8.8.8` のように AI が書いた実在のアドレスまで別の値に変わってしまいます。画面に表示される一覧で確認してください。
+
+### AI の回答を別のフォルダに保存した
+
+restore は、回答ファイルと同じフォルダ（なければ今いるフォルダ）の `mask_map.json` を使います。
+どちらにもない場合は、`--map` で対応表の場所を指定します。
+
+```
+python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\mask_map.json
+```
+
+元に戻したファイル `router1.ai.restored.txt` は、回答ファイルと同じフォルダ（この例では `Downloads`）にできます。
+
+### 対応表を作り直したい
+
+`mask_map.json` と `mask_map.csv` を削除してから、もう一度 mask を実行します。
+古い対応表でマスクしたファイルの回答は、古い対応表でしか元に戻せないので注意してください。
+
+---
+
+## マスクされるもの
+
+| 種類 | 対象 | 例（元 → マスク後） |
+|---|---|---|
+| HOST | ホスト名（hostname、sysname など）、プロンプト、CDP/LLDP の隣接装置名 | `TKY-CORE-SW01` → `HOST-0001` |
+| DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
+| FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
+| EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
+| USER | ユーザ名（username、local-user、FortiGate の管理者など） | `netadmin01` → `USER-0001` |
+| SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
+| UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
+| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、FortiGate のアドレス名など） | `ACL-SALES-IN` → `NAME-0001` |
+| DESC | 説明文（description、remark、banner、snmp location など） | `To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` → `DESC-0001` |
+| SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001` |
+| CERT | 証明書のデータ | 証明書の 16 進データ → `CERT-0001` |
+| ASN | パブリック AS 番号（64512〜65534 などのプライベート AS は残す） | `2914` → `4200000001` |
+| IPV4 | IPv4 アドレス | `10.20.10.1` → `10.189.12.1` |
+| IPV6 | IPv6 アドレス | `2001:DB8:ACE:1::1` → `326e:7c5:7316:d15a::1` |
+| MAC | MAC アドレス（`0011.22aa.bbcc` のような書き方の形式は残す） | `0011.22aa.bbcc` → `3665.b0f3.c90b` |
+
+- 一度見つけた値は、ファイルのどこにあっても同じ値に置き換えます。
+  たとえば ACL 名 `ACL-SALES-IN` は、定義している行（`ip access-list extended ACL-SALES-IN`）も、
+  使っている行（`ip access-group ACL-SALES-IN in`）も `NAME-0001` になります。
+- `admin` や `root` のようなよくある名前と 2 文字以下の名前は、見つけた行だけを置き換えます。
+  たとえばユーザ名 `admin` は `username admin …` の行だけを置き換え、
+  FortiGate の `config system admin` のようなコマンドの一部は置き換えません。
+- 説明文（DESC）、パスワード（SECRET）、証明書（CERT）、AS 番号（ASN）も、見つけた行だけを置き換えます。
+
+対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Juniper（階層形式・set 形式）、Huawei / H3C。
+文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
+
+---
+
+## IP アドレスの置き換え方
+
+AI がサブネットやルーティングの関係を正しく判断できるように、アドレスの関係を保ったまま置き換えます。
+（例はステップ 1 の `router1.cfg` のものです）
+
+| 保たれる関係 | 元 | マスク後 |
+|---|---|---|
+| 同じセグメントのアドレスは、同じセグメントのまま | `10.20.10.1` と `10.20.10.254`（Vlan10 と HSRP） | `10.189.12.1` と `10.189.12.254` |
+| ネットワークアドレスの末尾の 0 はそのまま | `network 10.20.0.0 0.0.255.255` | `network 10.189.0.0 0.0.255.255` |
+| 同じネットワークに入るアドレスは、置き換え後も同じネットワークに入る | `10.20.20.15`（`10.20.0.0/16` の中） | `10.189.27.15`（`10.189.0.0/16` の中） |
+| プライベートはプライベート、グローバルはグローバルのまま | `203.0.113.10` | `219.51.230.10` |
+| 最後の数字はそのまま（`.1` がゲートウェイだと分かるように） | `10.20.10.254` | `10.189.12.254` |
+
+次のものは置き換えません: サブネットマスク（`255.255.255.0`）、ワイルドカード（`0.0.0.255`）、
+`0.0.0.0`、`127.x.x.x`、マルチキャスト、IPv6 のリンクローカル（`fe80::`）。
+
+最後の数字も置き換えたい場合は、最初に mask するとき（`mask_map.json` がまだないとき）に
+`--ipv4-host-bits 0` を付けてください。
+
+---
+
+## 画面の「確認」の見方
+
+mask のあとに自動で確認し、結果を表示します。
+
+| 表示 | 意味 | すること |
+|---|---|---|
+| `[OK] router1.masked.cfg: 元に戻すと、router1.cfg と完全に一致します` | マスクした値をすべて元に戻せる | なし |
+| `[OK] マスクしたファイルに、見つけた固有情報は残っていません` | 見つけた固有情報は、すべて置き換わっている | なし |
+| `[要確認] マスクしたファイルに、元の値が残っている可能性があります` と、ファイル名・行番号 | 別の語の一部（例: `TKY-CORE-SW01_backup`）として元の値が残っている | その行を確認し、必要なら `rules.json` の `words` に追加して mask をやり直す |
+| `[NG] … 元に戻した結果が ○ 行目で一致しません` | 元に戻せない箇所がある（まれ） | 表示された行を確認する |
+
+---
+
+## コマンドとオプション
+
+### mask（マスクする）
+
+```
+python confmask.py mask <コンフィグファイル> [<コンフィグファイル> …] [オプション]
+```
+
+| オプション | 意味 | 例 |
+|---|---|---|
+| `--no-mask 種類` | マスクしない種類（カンマ区切り） | `--no-mask DESC,ASN` |
+| `--rules ファイル` | ルールファイルを使う | `--rules rules.json` |
+| `--map ファイル` | 対応表のファイル名と場所を指定する（省略時: コンフィグと同じフォルダの `mask_map.json`） | `--map C:\work\tokyo_map.json` |
+| `--out-dir フォルダ` | 作ったファイルの保存先（省略時: コンフィグと同じフォルダ。対応表も同じ場所に作ります） | `--out-dir C:\work\output` |
+| `--ipv4-host-bits 数` | IPv4 の末尾で置き換えずに残すビット数（省略時: 8 = 最後の数字はそのまま）。対応表を新しく作るときだけ有効 | `--ipv4-host-bits 0` |
+| `--ipv6-host-bits 数` | IPv6 の末尾で置き換えずに残すビット数（省略時: 16）。対応表を新しく作るときだけ有効 | `--ipv6-host-bits 0` |
+| `--no-check` | マスク後の確認を省略する | |
+
+`--map` で `mask_map.json` 以外の名前にした場合は、restore のときも `--map` で同じファイルを指定してください。
+
+### restore（元に戻す）
+
+```
+python confmask.py restore <ファイル> [<ファイル> …] [オプション]
+```
+
+| オプション | 意味 | 例 |
+|---|---|---|
+| `--map ファイル` | 対応表を指定する（省略時: ファイルと同じフォルダ、なければ今いるフォルダの `mask_map.json`） | `--map C:\work\mask_map.json` |
+| `--out-dir フォルダ` | 元に戻したファイルの保存先（省略時: ファイルと同じフォルダ） | `--out-dir C:\work\result` |
+| `--restore-new-ips` | 対応表にない IP アドレスも、元のアドレスに計算して戻す | |
+
+オプションの説明は `python confmask.py mask --help` や `python confmask.py restore --help` でも表示できます。
+以前の書き方（`unmask`、`-o`、`-m`）もそのまま使えます。
+
+---
+
+## 注意事項
+
+- **`mask_map.json` と `mask_map.csv` には、元の値やパスワードがそのまま入っています。** AI に渡したり、共有フォルダに置いたりしないでください。
+- **自動では見つけられない固有情報もあります。** AI に渡す前に `router1.masked.cfg` を目で確認してください。
+  見落としを見つけたら `rules.json` に追加して、もう一度 mask を実行します。
+- AI がマスク後の値を書き換えた場合（`HOST-0001` → `HOST-1` など）は元に戻せません。IPv6 アドレスの大文字・小文字の違いは戻せます。
+- `--no-mask DESC` を付けると、説明文の拠点名や回線 ID などが残ります。AI に渡す前に確認してください。
+- AS パスの正規表現（`ip as-path access-list 1 permit _2914_` など）の中の AS 番号は置き換えません。
+
+---
+
+## サンプルで試す
+
+`samples` フォルダに、テスト用のコンフィグがあります。
+
+| ファイル | 機器 |
+|---|---|
+| `samples\router1.cfg` | Cisco IOS-XE（このページのステップ 1〜3 の例と同じもの） |
+| `samples\router2.cfg` | Huawei |
+| `samples\fw1.conf` | FortiGate（VPN 接続先が `router1.cfg` の WAN アドレス） |
+| `samples\srx1.conf` | Juniper SRX |
+
+1. マスクする
+
+   ```
+   python confmask.py mask samples\router1.cfg
+   ```
+
+   `samples\router1.masked.cfg`、`samples\mask_map.json`、`samples\mask_map.csv` ができます。
+
+2. `samples\router1.masked.cfg` から数行をコピーして、`samples\router1.ai.txt` という名前で保存する（AI の回答の代わり）
+
+3. 元に戻す
+
+   ```
+   python confmask.py restore samples\router1.ai.txt
+   ```
+
+   `samples\router1.ai.restored.txt` が、元の `router1.cfg` と同じ値に戻っていることを確認できます。
