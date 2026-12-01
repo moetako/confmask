@@ -72,7 +72,8 @@ C:\work
 
 1. `router1.masked.cfg` を AI にアップロードして質問します。
 2. AI の回答をメモ帳などに貼り付け、同じフォルダに `router1.ai.txt` という名前で保存します。
-   （AI が修正後のコンフィグを返した場合は `router1.ai.cfg` のような名前でも構いません）
+   （AI が修正後のコンフィグを返した場合は `router1.ai.cfg` のような名前でも構いません。
+   名前に `.ai.` が入ったファイルは、`mask *.cfg` のようにまとめて指定してもマスクの対象になりません）
 
 ```
 C:\work
@@ -206,6 +207,8 @@ python confmask.py mask sir1.txt
   AI が同じ AS だと判断できます
 - `remote 0 name internet`、`remote 0 ap 0 name pppoe`、`remote 1 ap 0 name ipsec` のように、
   コマンドの単語と同じ一般的な名前はそのまま残します（`ipsec` を置き換えると `datalink type ipsec` のようなコマンドまで変わってしまうため）
+- `vlan 40 name server` や `remote 1 name backup` のように英小文字と数字だけの名前は、名前を設定した行だけを置き換えます
+  （`lan 0 ip dhcp service server` の `server` のようなコマンドの単語は置き換えません）
 
 ### マスクしたくない項目がある
 
@@ -249,10 +252,13 @@ python confmask.py mask router1.cfg --rules rules.json
 
 | 項目 | 書くもの | この例の意味 |
 |---|---|---|
-| `words` | 必ずマスクする語。種類ごとに書く（大文字・小文字は区別します。日本語も使えます） | `ProjectFalcon` と `東京本社` を NAME として、`peer-router-01` を HOST としてマスクする |
+| `words` | 必ずマスクする語。種類ごとに書く（大文字・小文字は区別します。日本語も使えます）。書ける種類は HOST・DOMAIN・FQDN・EMAIL・USER・SERIAL・NAME で、パスワードや説明文の中の語も NAME に書きます | `ProjectFalcon` と `東京本社` を NAME として、`peer-router-01` を HOST としてマスクする |
 | `patterns` | 正規表現でマスクする場所を指定する場合。`(?P<種類>…)` で囲んだ部分をマスクします | `回線ID: KDDI-12345678` の `KDDI-12345678` を SERIAL としてマスクする |
 | `ignore` | マスクしない語 | VLAN 名の `DATA` と `VOICE` はマスクしない |
 | `no_mask` | マスクしない種類（`--no-mask` と同じ） | なし |
+
+書ける種類や形が違うときは、どこが違うかを表示して止まります。
+`rules.json` に実際の顧客名や拠点名を書いたら、対応表と同じように扱い、GitHub などにアップロードしないでください。
 
 ### AI が新しい IP アドレスを書いてきた
 
@@ -310,7 +316,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | CERT | 証明書のデータ | 証明書の 16 進データ → `CERT-0001` |
 | ASN | パブリック AS 番号（64512〜65534 などのプライベート AS は残す。asdot 表記は表記を保つ） | `2914` → `4200000001`、`0.2914` → `64086.59905` |
 | IPV4 | IPv4 アドレス | `10.20.10.1` → `10.189.12.1` |
-| IPV6 | IPv6 アドレス | `2001:DB8:ACE:1::1` → `326e:7c5:7316:d15a::1` |
+| IPV6 | IPv6 アドレス（大文字・小文字は元の書き方に合わせる） | `2001:DB8:ACE:1::1` → `3C86:3DC2:545A:517C::1` |
 | MAC | MAC アドレス（`0011.22aa.bbcc` のような書き方の形式は残す） | `0011.22aa.bbcc` → `3665.b0f3.c90b` |
 
 - 一度見つけた値は、ファイルのどこにあっても同じ値に置き換えます。
@@ -377,8 +383,8 @@ python confmask.py mask <コンフィグファイル> [<コンフィグファイ
 | `--rules ファイル` | ルールファイルを使う | `--rules rules.json` |
 | `--map ファイル` | 対応表のファイル名と場所を指定する（省略時: コンフィグと同じフォルダの `mask_map.json`） | `--map C:\work\tokyo_map.json` |
 | `--out-dir フォルダ` | 作ったファイルの保存先（省略時: コンフィグと同じフォルダ。対応表も同じ場所に作ります） | `--out-dir C:\work\output` |
-| `--ipv4-host-bits 数` | IPv4 の末尾で置き換えずに残すビット数（省略時: 8 = 最後の数字はそのまま）。対応表を新しく作るときだけ有効 | `--ipv4-host-bits 0` |
-| `--ipv6-host-bits 数` | IPv6 の末尾で置き換えずに残すビット数（省略時: 16）。対応表を新しく作るときだけ有効 | `--ipv6-host-bits 0` |
+| `--ipv4-host-bits 数` | IPv4 の末尾で置き換えずに残すビット数 0〜8（省略時: 8 = 最後の数字はそのまま）。対応表を新しく作るときだけ有効 | `--ipv4-host-bits 0` |
+| `--ipv6-host-bits 数` | IPv6 の末尾で置き換えずに残すビット数 0〜64（省略時: 16）。対応表を新しく作るときだけ有効 | `--ipv6-host-bits 0` |
 | `--no-check` | マスク後の確認を省略する | |
 
 `--map` で `mask_map.json` 以外の名前にした場合は、restore のときも `--map` で同じファイルを指定してください。
@@ -403,6 +409,7 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 ## 注意事項
 
 - **`mask_map.json` と `mask_map.csv` には、元の値やパスワードがそのまま入っています。** AI に渡したり、共有フォルダに置いたりしないでください。
+  （Mac / Linux では、自分だけが読める権限で保存します）
 - **自動では見つけられない固有情報もあります。** AI に渡す前に `router1.masked.cfg` を目で確認してください。
   見落としを見つけたら `rules.json` に追加して、もう一度 mask を実行します。
 - AI がマスク後の値を書き換えた場合（`HOST-0001` → `HOST-1` など）は元に戻せません。IPv6 アドレスの大文字・小文字の違いは戻せます。

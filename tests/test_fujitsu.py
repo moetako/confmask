@@ -206,6 +206,19 @@ class SampleFileTests(Base):
                      "M4cAuth#Sendai", "R4dius#Sendai", "Ap#Admin2026", "SRM-SENDAI-7F", "S3ndaiRO"],
     }
 
+    # 値を含まない行は、そのまま残る
+    UNCHANGED = {
+        "sir1.txt": ["remote 1 ap 0 datalink type ipsec", "remote 1 ap 0 ipsec type ike",
+                     "remote 1 ap 0 ipsec ike protocol esp", "remote 0 ap 0 keep connect",
+                     "remote 0 ppp ipcp vjcomp disable", "remote 0 ip route 0 default 1 0",
+                     "routemanage ip redist bgp connected on", "password format common", "password aaa 0",
+                     "remote 0 name internet", "remote 0 ap 0 name pppoe", "remote 1 ap 0 name ipsec",
+                     "bgp as 0.65030", "time zone 0900"],
+        "srs1.txt": ["vlan 1 name default", "vlan 99 name mgmt", "password aaa 0",
+                     "aaa 0 radius service client", "lan 0 vlan 99"],
+        "srm1.txt": ["ieee80211 1 mode 11g/n/ax", "wlan 1 auth wpa2-psk/wpa3-sae", "aaa 0 radius service client"],
+    }
+
     def test_samples(self):
         for name, secrets in self.SECRETS.items():
             with self.subTest(sample=name):
@@ -214,10 +227,16 @@ class SampleFileTests(Base):
                 for s in secrets:
                     self.assertNotIn(s, out)
                 self.assertEqual(cm.leak_check(m, [(name, out)]), [])
-                # コマンドの単語は残る
-                for kw in re.findall(r"^(\S+)", text, re.M):
-                    if kw.isalpha() and kw.islower():
-                        self.assertIn(kw, out)
+                out_lines = out.splitlines()
+                for line in self.UNCHANGED[name]:
+                    self.assertIn(line, text.splitlines())
+                    self.assertIn(line, out_lines)
+                # 変わった語は、どれも対応表に載っている値（またはその一部）
+                vals = [e.original for e in m.entries]
+                for a, b in zip(text.splitlines(), out_lines):
+                    for tok in set(a.split()) - set(b.split()):
+                        t = tok.strip('"')
+                        self.assertTrue(any(v in t or t in v for v in vals), f"{tok!r} in {a!r} → {b!r}")
 
 
 if __name__ == "__main__":

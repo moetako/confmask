@@ -96,8 +96,11 @@ localhost.localdomain trust untrust vpn strict application-default intrazone-def
 interzone-default best-practice alert-only suite-b-gcm-128 suite-b-gcm-256 web-browsing ssl
 panorama predefined virtual-wan-link sdwan
 super_admin prof_admin
-ipsec ike ikev1 ikev2 ppp pppoe l2tp gre lan wan ether wlan internet remote template main
-aggressive esp ah bgp ospf rip vrrp dhcp nat napt acl qos syslog ntp snmp proxydns
+fortinet_factory fortinet_ca_ssl fortinet_ca_untrusted fortinet_ssl fortinet_ssl_rsa2048
+fortinet_ssl_rsa4096 fortinet_ssl_ecdsa256 fortinet_ssl_ecdsa384 fortinet_ssl_ed25519 fortinet_wifi
+fortinet_gui_server self-sign
+ipsec ike ikev1 ikev2 ppp pppoe ipoe ngn l2tp gre lan wan ether wlan internet remote template main
+aggressive esp ah bgp ospf rip eigrp vrrp dhcp nat napt acl qos syslog ntp snmp proxydns
 """.split())  # 最後の2行: コマンドの単語と同じ名前（例: 富士通の remote 0 ap 0 name ipsec）
 
 # よくある名前：検出位置だけマスクし、全文置換はしない
@@ -145,8 +148,9 @@ MAC_RX = (
 )
 UUID_RX = (rf"(?<![{AW}-])[0-9A-Fa-f]{{8}}-[0-9A-Fa-f]{{4}}-[0-9A-Fa-f]{{4}}"
            rf"-[0-9A-Fa-f]{{4}}-[0-9A-Fa-f]{{12}}(?![{AW}-])")
-_TLDS = ("com|net|org|jp|local|lan|corp|internal|intra|intranet|home|io|biz|info|cn|kr|tw|hk"
-         "|sg|uk|de|fr|au|gov|edu|mil|cloud")
+_TLDS = ("com|net|org|local|lan|corp|internal|intra|intranet|home|biz|info|gov|edu|mil|cloud"
+         "|xyz|app|dev|site|online|tech|shop|work|tokyo|osaka|nagoya|yokohama|kyoto|okinawa"
+         "|[a-z]{2}")   # 最後は国別のドメイン（jp・uk・nl など 2 文字）
 FQDN_RX = (rf"(?<![{AW}.@-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{{0,61}}[A-Za-z0-9])?\.)+"
            rf"(?i:{_TLDS})(?![{AW}-]|\.[A-Za-z0-9])")
 EMAIL_RX = (rf"(?<![{AW}.+-])[A-Za-z0-9_.+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{{2,}}"
@@ -185,10 +189,19 @@ FSV = W("SECRET")
 ASNV = r"(?P<ASN>\d+(?:\.\d+)?)(?![\w.])"   # asplain（65001）と asdot（0.65001）
 
 RULES: list[str] = []
+# 英小文字と数字だけの名前を「見つけた位置だけ」置き換える規則（RULES の番号）。
+# 富士通の remote 名や VLAN 名の server・backup などは、コマンドの単語と同じことがあるため
+KW_LOCAL_RULES: set[int] = set()
+KW_LIKE_RX = re.compile(r"[a-z][a-z0-9]*")
 
 
 def _r(*parts: str) -> None:
     RULES.append("".join(parts))
+
+
+def _rk(*parts: str) -> None:
+    KW_LOCAL_RULES.add(len(RULES))
+    _r(*parts)
 
 
 # --- ホスト名 ---
@@ -270,7 +283,7 @@ _r(r"^[ \t]*crypto[ \t]+map[ \t]+", V("NAME"))
 _r(r"^[ \t]*crypto[ \t]+(?:isakmp|ikev2)[ \t]+(?:profile|keyring|proposal|policy)[ \t]+", V("NAME"))
 _r(r"^[ \t]*crypto[ \t]+ipsec[ \t]+(?:profile|transform-set)[ \t]+", V("NAME"))
 _r(r"^[ \t]*crypto[ \t]+keyring[ \t]+", V("NAME"))
-_r(r"\btrustpoint[ \t]+", V("NAME"))
+_r(r"\btrust-?point[ \t]+", V("NAME"))
 _r(r"\bcertificate[ \t]+chain[ \t]+", V("NAME"))
 _r(r"\b(?:set|match)[ \t]+(?:transform-set|isakmp-profile|ikev2-profile|ikev2-proposal)[ \t]+", V("NAME"))
 _r(r"\bipsec[ \t]+profile[ \t]+", V("NAME"))
@@ -283,7 +296,7 @@ _r(r"\bzone-pair[ \t]+security[ \t]+", V("NAME"), r"(?:[ \t]+source[ \t]+", V("N
    r"[ \t]+destination[ \t]+", V("NAME", "3"), r")?")
 _r(r"\b(?:security-zone|from-zone|to-zone)[ \t]+", V("NAME"))
 _r(r"^[ \t]*key[ \t]+chain[ \t]+", V("NAME"))
-_r(r"\bkey-chain[ \t]+", V("NAME"))
+_r(r"\bkey-chain[ \t]+(?:eigrp[ \t]+\d+[ \t]+)?", V("NAME"))
 _r(r"\bcommunity-list[ \t]+(?:(?:standard|expanded)[ \t]+)?", V("NAME"))
 _r(r"\bcommunity[ \t]+", V("NAME"), r"[ \t]+members\b")
 _r(r"^[ \t]*aaa[ \t]+group[ \t]+server[ \t]+\S+[ \t]+", V("NAME"))
@@ -319,13 +332,28 @@ _r(r"^[ \t]*acl[ \t]+name[ \t]+", V("NAME"))
 _r(r"^[ \t]*ip[ \t]+inspect[ \t]+name[ \t]+", V("NAME"))
 _r(r"^[ \t]*context[ \t]+", V("NAME"))
 _r(r"^[ \t]*snmp-server[ \t]+(?:group|view)[ \t]+", V("NAME"))
+_r(r"^[ \t]*(?:ip|ipv6)[ \t]+route[ \t]+[^\r\n]*?[ \t]name[ \t]+", V("NAME"))           # スタティックルートの名前
+_r(r"\bclient[ \t]+configuration[ \t]+group[ \t]+", V("NAME"))                          # Cisco Easy VPN
+_r(r"^[ \t]+pool[ \t]+", V("NAME"))
+_r(r"\baddress-pool[ \t]+", V("NAME"))
+_r(r"^[ \t]*wlan[ \t]+", V("NAME"), r"[ \t]+\d+[ \t]+", V("NAME", "2"))                 # Cisco WLC: wlan <名前> <ID> <SSID>
+_r(r"^[ \t]*set[ \t]+(?:ssid|localid|peerid|admin-server-cert|server-cert|local-cert|certificate)[ \t]+",
+   V("NAME"))                                                                            # FortiGate
+# Juniper: 「policy 名前 {」などの階層形式と set 形式
+_r(r"^[ \t]*(?:policy|gateway|proposal|vpn|address|address-set|application|application-set)[ \t]+",
+   V("NAME"), r"[ \t]*\{")
+_r(r"^[ \t]*address[ \t]+", V("NAME"), r"[ \t]+[0-9A-Fa-f.:]+/\d+[ \t]*;")
+_r(r"\baddress-book[ \t]+(?:\S+[ \t]+)?(?:address|address-set)[ \t]+", V("NAME"))
+_r(r"\bset[ \t]+security[ \t]+(?:ike|ipsec)[ \t]+(?:policy|proposal|gateway|vpn)[ \t]+", V("NAME"))
+_r(r"\b(?:to-zone[ \t]+\S+|policies[ \t]+global)[ \t]+policy[ \t]+", V("NAME"))
+_r(r"\bset[ \t]+applications[ \t]+(?:application|application-set)[ \t]+", V("NAME"))
 
 # --- 秘密情報（検出位置のみ置換） ---
 _SKW = (r"(?:secret|password|passwd|encrypted-password|auth-password|priv-password|key-string"
         r"|pre-shared-key|authentication-key|auth-key|psksecret|ppk-secret|passphrase"
-        r"|shared-secret|private-key|wpa-psk|md5-key|plain-text-password|simple-password)")
-_SPRE = (r"(?:(?:\d{1,2}|ENC|cipher|simple|irreversible-cipher|ascii|hex|encrypted|level[ \t]+\d+"
-         r"|sha|md5|local|remote|clear|hidden|plain)[ \t]+)*")
+        r"|shared-secret|shared-key|private-key|wpa-psk|md5-key|plain-text-password|simple-password)")
+_SPRE = (r"(?:(?:\d{1,2}|ENC|cipher|simple|irreversible-cipher|ascii|hex|ascii-text|hexadecimal|encrypted"
+         r"|level[ \t]+\d+|sha|md5|local|remote|clear|hidden|plain)[ \t]+)*")
 # 富士通の password admin set / password format / password aaa / password authtype は
 # 直後の語がパスワードではないので除外する（値は富士通の規則で検出）
 _r(r"\b", _SKW, r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype)(?:[ \t]|$))", _SPRE, SV)
@@ -333,6 +361,11 @@ _r(r"\bpre-shared-key[ \t]+address[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key[ \t]+(?:\d[ \
 _r(r"^[ \t]*(?:tacacs-server|radius-server)\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*server-private[ \t]+[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*key[ \t]+\d[ \t]+", SV)
+# radius server / tacacs server / Easy VPN グループの下の「 key 値」（key chain の「 key 1」は除く）
+_r(r"^[ \t]+key[ \t]+(?!\d+[ \t]*\r?$)(?:(?:authentication|accounting|authorization)[ \t]+)?", _SPRE, SV)
+_r(r"\bpac[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
+_r(r"\bstandby[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?!(?:md5|text)\b)", SV)            # HSRP の平文の鍵
+_r(r"\bset-key[ \t]+(?:ascii|hex)[ \t]+\d[ \t]+", SV)                                       # Cisco WLC の PSK
 _r(r"\bcrypto[ \t]+isakmp[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"\bmessage-digest-key[ \t]+\d+[ \t]+md5[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"\bauthentication[ \t]+text[ \t]+", SV)
@@ -343,7 +376,10 @@ _r(r"\bsnmp-agent[ \t]+community[ \t]+(?:(?:read|write)[ \t]+)?(?:cipher[ \t]+)?
 _r(r"\bsnmp[ \t]+community[ \t]+", SV)
 _r(r"^[ \t]*community[ \t]+", V("SECRET"), r"[ \t]*\{")
 _r(r"\bsnmp-server[ \t]+host[ \t]+\S+[ \t]+(?:vrf[ \t]+\S+[ \t]+)?(?:(?:informs|traps)[ \t]+)?"
-   r"(?:version[ \t]+(?:1|2c)[ \t]+)?(?!(?:version|informs|traps|vrf)\b)", SV)
+   r"(?:version[ \t]+(?:1|2c)[ \t]+)?(?!(?:version|informs|traps|vrf|community|poll|trap)\b"
+   rf"|{IPV4_CORE}(?![\w.]))", SV)
+# ASA: snmp-server host <インタフェース名> <IP> [poll|trap] community <コミュニティ>
+_r(r"\bsnmp-server[ \t]+host[ \t]+\S+[ \t]+\S+[ \t]+(?:(?:poll|trap)[ \t]+)?community[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*set[ \t]+(?:psksecret|passwd|password|secret|key|ppk-secret|auth-pwd|authpasswd"
    r"|privpasswd|server-key)[ \t]+(?:ENC[ \t]+)?", SV)
 _r(r'\bENC[ \t]+(?P<SECRET>[^\s"]+?)(?=;?(?:\s|$))')
@@ -357,6 +393,8 @@ _r(r"^[ \t]*certificate[ \t]+(?:self-signed[ \t]+|ca[ \t]+)?\S+[ \t]*\r?\n"
 # --- 説明文（検出位置のみ置換） ---
 _r(r"^[ \t]*(?:set[ \t]+)?(?:description|descr|comments?)[ \t]+", DESCV)
 _r(r"\bremark[ \t]+", DESCV)
+_r(r"\b(?:neighbor|peer)[ \t]+\S+[ \t]+description[ \t]+", DESCV)                       # BGP の相手の説明
+_r(r"^[ \t]*set[ \t]+dn[ \t]+", DESCV)                                                    # FortiGate の LDAP DN
 _r(r"^[ \t]*(?:snmp-server|snmp-agent[ \t]+sys-info)[ \t]+(?:location|contact)[ \t]+", DESCV)
 _r(r"^[ \t]*(?:set[ \t]+)?(?:location|contact|contact-info|login-banner)[ \t]+", DESCV)
 _r(r"^[ \t]*set[ \t]+alias[ \t]+", DESCV)
@@ -416,14 +454,14 @@ _r(r"<(?:local-as|peer-as)>(?P<ASN>\d+)</")
 # 行頭、または「#」のプロンプトの直後（例: "# remote 0 name X"）
 _FJ = r"(?:^|(?<=#))[ \t]*"
 _r(_FJ, r"(?:snmp[ \t]+agent[ \t]+)?sysname[ \t]+", W("HOST"))
-_r(_FJ, r"host[ \t]+\d+[ \t]+name[ \t]+", W("HOST"))
-_r(_FJ, r"(?:remote|template)(?:[ \t]+\d+)?(?:[ \t]+ap(?:[ \t]+\d+)?)?[ \t]+name[ \t]+", W("NAME"))
-_r(_FJ, r"vlan[ \t]+\d+[ \t]+name[ \t]+", W("NAME"))
-_r(_FJ, r"wlan[ \t]+\d+[ \t]+ssid[ \t]+", W("NAME"))
-_r(r"\bike[ \t]+name[ \t]+(?:local|remote)[ \t]+", W("NAME"))
-_r(_FJ, r"aaa(?:[ \t]+\d+)?[ \t]+user(?:[ \t]+\d+)?[ \t]+id[ \t]+", W("USER"))
-_r(_FJ, r"snmp[ \t]+user[ \t]+\d+[ \t]+name[ \t]+", W("USER"))
-_r(r"\b(?:ppp|eap)[ \t]+auth[ \t]+(?:send|receive(?:[ \t]+add)?)[ \t]+", W("USER"), r"[ \t]+", FSV)
+_rk(_FJ, r"host[ \t]+\d+[ \t]+name[ \t]+", W("HOST"))
+_rk(_FJ, r"(?:remote|template)(?:[ \t]+\d+)?(?:[ \t]+ap(?:[ \t]+\d+)?)?[ \t]+name[ \t]+", W("NAME"))
+_rk(_FJ, r"vlan[ \t]+\d+[ \t]+name[ \t]+", W("NAME"))
+_rk(_FJ, r"wlan[ \t]+\d+[ \t]+ssid[ \t]+", W("NAME"))
+_rk(r"\bike[ \t]+name[ \t]+(?:local|remote)[ \t]+", W("NAME"))
+_rk(_FJ, r"aaa(?:[ \t]+\d+)?[ \t]+user(?:[ \t]+\d+)?[ \t]+id[ \t]+", W("USER"))
+_rk(_FJ, r"snmp[ \t]+user[ \t]+\d+[ \t]+name[ \t]+", W("USER"))
+_rk(r"\b(?:ppp|eap)[ \t]+auth[ \t]+(?:send|receive(?:[ \t]+add)?)[ \t]+", W("USER"), r"[ \t]+", FSV)
 _r(_FJ, r"password[ \t]+(?:admin|user)[ \t]+set[ \t]+", FSV)
 _r(r"\bike[ \t]+shared[ \t]+key[ \t]+(?:(?:text|hex)[ \t]+)?", FSV)
 _r(r"\bwpa[ \t]+psk[ \t]+(?:(?:text|hex)[ \t]+)?", FSV)
@@ -487,7 +525,7 @@ FORTI_EDIT_BLOCKS = {
     "router access-list": "NAME", "router community-list": "NAME", "router aspath-list": "NAME",
     "system zone": "NAME", "system sdwan zone": "NAME", "firewall profile-group": "NAME",
     "webfilter profile": "NAME", "antivirus profile": "NAME", "ips sensor": "NAME",
-    "application list": "NAME", "firewall ssl-ssh-profile": "NAME",
+    "application list": "NAME", "firewall ssl-ssh-profile": "NAME", "wireless-controller vap": "NAME",
 }
 FORTI_SETNAME_BLOCKS = {
     "firewall policy": "NAME", "firewall policy6": "NAME", "firewall proxy-policy": "NAME",
@@ -552,8 +590,13 @@ def looks_like_ip_value(v: str) -> bool:
 def trie_pattern(words) -> str:
     """多数の文字列を、共通の先頭部分をまとめた正規表現にする（候補が数千あっても速く照合できる）。
     長い候補を優先して照合する。"""
+    words = list(words)
+    # とても長い候補は木にせず先に並べる（木の深さ＝文字数だけ再帰するため）
+    long_words = sorted((w for w in words if len(w) > 200), key=len, reverse=True)
     root: dict = {}
     for w in words:
+        if len(w) > 200:
+            continue
         node = root
         for ch in w:
             node = node.setdefault(ch, {})
@@ -566,7 +609,10 @@ def trie_pattern(words) -> str:
         body = alts[0] if len(alts) == 1 else "(?:" + "|".join(alts) + ")"
         return f"(?:{body})?" if "" in node else body
 
-    return build(root)
+    tree = build(root)
+    if not long_words:
+        return tree
+    return "(?:" + "|".join([re.escape(w) for w in long_words] + ([tree] if tree else [])) + ")"
 
 
 def is_public_asn(n: int) -> bool:
@@ -746,8 +792,12 @@ def new_mapping(v4_host_bits=8, v6_host_bits=16) -> dict:
 
 
 def load_mapping(path: Path) -> dict:
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("tool") != "confmask":
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, UnicodeDecodeError) as ex:
+        raise SystemExit(f"エラー: 対応表 {path} が壊れているため読めません（{ex}）。\n"
+                         f"  バックアップがあれば戻してください。この対応表で作ったファイルは、対応表がないと元に戻せません。")
+    if not isinstance(data, dict) or data.get("tool") != "confmask" or "key" not in data:
         raise SystemExit(f"エラー: {path} は confmask の対応表ではありません")
     return data
 
@@ -800,6 +850,7 @@ class Masker:
         self.plans: dict[str, tuple] = {}
         self.gre = None
         self._ctx = ("", [0])
+        self._xml = False
 
     # ---- 対応表 ----
     def _add_entry(self, e: Entry) -> None:
@@ -1002,8 +1053,8 @@ class Masker:
 
     def collect(self, fname: str, text: str) -> None:
         self._ctx = (fname, self._line_starts(text))
-        hard, ents = [], []
-        for rx in self.rules:
+        hard, ents, kw_local = [], [], set()
+        for i, rx in enumerate(self.rules):
             for m in rx.finditer(text):
                 for g, val in m.groupdict().items():
                     if val is None:
@@ -1015,6 +1066,8 @@ class Masker:
                         continue
                     sp = (m.start(g), m.end(g), cat, val)
                     (hard if cat in SPAN_ONLY else ents).append(sp)
+                    if i in KW_LOCAL_RULES and KW_LIKE_RX.fullmatch(val):
+                        kw_local.add(sp)
         for sp in self._forti(text) + self._xml_entries(text) + self._brace_blocks(text):
             (hard if sp[2] in SPAN_ONLY else ents).append(sp)
 
@@ -1055,6 +1108,8 @@ class Masker:
             scope = self._entity_scope(cat, val)
             if scope is None:
                 continue
+            if scope == "global" and (s, e, cat, val) in kw_local:
+                scope = "local"
             if (cat == "HOST" and re.fullmatch(r"[A-Za-z0-9_-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}", val)
                     and "DOMAIN" not in self.keep):
                 # FQDN 形式のホスト名は「ホスト部」と「ドメイン部」に分けて登録し、全文置換で処理
@@ -1108,7 +1163,8 @@ class Masker:
                       key=len, reverse=True)
         if lits:
             simple = [x for x in lits if re.fullmatch(rf"[{AW}](?:.*[{AW}])?", x, re.S)]
-            other = [x for x in lits if x not in set(simple)]
+            simple_set = set(simple)
+            other = [x for x in lits if x not in simple_set]
             parts = []
             if simple:
                 parts.append(rf"(?<![{AW}-])(?:{trie_pattern(simple)})(?![{AW}-])")
@@ -1134,6 +1190,8 @@ class Masker:
         s = m.group(0)
         gi = m.re.groupindex
         if "lit" in gi and m.group("lit") is not None:
+            if self._xml and in_xml_tag_name(m.string, m.start(), m.end()):
+                return s                     # XML のタグ名（<server> など）は名前と同じでも置き換えない
             return self._hit(self.ent_by_orig[s])
         for g in ("email", "fqdn", "uuid", "mac", "ip4", "asnp", "ip6"):
             if g in gi and m.group(g) is not None:
@@ -1183,6 +1241,7 @@ class Masker:
         v = int(hexs, 16)
         if v == 0 or v == 0xFFFFFFFFFFFF or (v >> 40) & 1:   # 全0・ブロードキャスト・マルチキャスト
             return s
+        upper = any(ch in "ABCDEF" for ch in s)   # 大文字の表記なら大文字で（表記が違えば別のマスク値になる）
         n = 0
         while True:
             d = hmac.new(self.ipa.key, f"mac|{hexs}|{n}".encode(), hashlib.sha256).digest()[:6]
@@ -1192,7 +1251,7 @@ class Masker:
             for ch in s:
                 if ch in "0123456789abcdefABCDEF":
                     c = newhex[i]
-                    out.append(c.upper() if ch.isupper() else c)
+                    out.append(c.upper() if upper else c)
                     i += 1
                 else:
                     out.append(ch)
@@ -1217,6 +1276,8 @@ class Masker:
         if y is None:
             y = self.ipa.mask(ver, x, self.used_ip[ver])
         masked = str(ipaddress.IPv4Address(y) if ver == 4 else ipaddress.IPv6Address(y))
+        if ver == 6 and any(ch in "ABCDEF" for ch in s):
+            masked = masked.upper()          # 大文字の表記は大文字で（同じアドレスの別の表記を区別して戻せる）
         return self._hit(self._new(cat, s, masked, where=self._where(pos)))
 
     def _m_ip4(self, s, pos):
@@ -1242,6 +1303,7 @@ class Masker:
     def apply(self, fname: str) -> str:
         text, spans = self.plans[fname]
         self._ctx = (fname, self._line_starts(text))
+        self._xml = looks_like_xml(text)
         out, pos = [], 0
         for s, e, cat, val in spans:
             out.append(self._sub_range(text, pos, s))
@@ -1289,12 +1351,15 @@ class Unmasker:
         self.rev: dict[str, str] = {}
         self.rev_ip: dict[tuple, str] = {}
         self.rev_mac: dict[str, str] = {}
+        self.rev_exact: dict[str, str] = {}     # IP・MAC は、まず表記どおりのマスク値で探す
         for e in mapping.get("entries", []):
             c, o, m = e["category"], e["original"], e["masked"]
             if c in ("IPV4", "IPV6"):
                 self.rev_ip.setdefault((4 if c == "IPV4" else 6, int(ipaddress.ip_address(m))), o)
+                self.rev_exact.setdefault(m, o)
             elif c == "MAC":
                 self.rev_mac.setdefault(re.sub(r"[^0-9a-f]", "", m.lower()), o)
+                self.rev_exact.setdefault(m, o)
             else:
                 self.rev.setdefault(m, o)
         self.rx = re.compile(f"(?P<tok>{MASKED_TOKEN_RX})|(?P<mac>{MAC_RX})"
@@ -1305,6 +1370,8 @@ class Unmasker:
         s = m.group(0)
         if m.group("tok") is not None:
             return self.rev.get(s, s)
+        if s in self.rev_exact:
+            return self.rev_exact[s]
         if m.group("mac") is not None:
             return self.rev_mac.get(re.sub(r"[^0-9a-f]", "", s.lower()), s)
         ver = 4 if m.group("u4") is not None else 6
@@ -1360,6 +1427,7 @@ def write_text(path: Path, text: str, enc: str) -> None:
     path.write_bytes(data)
 
 
+WORD_CATEGORIES = ["HOST", "DOMAIN", "FQDN", "EMAIL", "USER", "SERIAL", "NAME"]   # rules.json の words に書ける種類
 MAP_FILENAME = "mask_map.json"
 MAP_CSV_FILENAME = "mask_map.csv"
 
@@ -1410,6 +1478,24 @@ def expand_inputs(patterns: list[str]) -> list[Path]:
     return out
 
 
+def looks_like_xml(text: str) -> bool:
+    """XML のファイルか（Huawei の <HOSTNAME> プロンプトで始まるファイルは除く）。"""
+    return bool(re.match(r"\s*<\?xml", text)
+                or (re.match(r"\s*<[A-Za-z][\w.:-]*[\s/>]", text) and "</" in text))
+
+
+def in_xml_tag_name(text: str, s: int, e: int) -> bool:
+    """text[s:e] が XML のタグ名（<server> や </server-profile> の server）の中にあるか。"""
+    i = text.rfind("<", 0, s)
+    if i < 0:
+        return False
+    head = text[i + 1:s]
+    if head.startswith("/"):
+        head = head[1:]
+    return (re.fullmatch(r"[\w.:-]*", head) is not None
+            and re.match(r"[\w.:-]*[\s/>]", text[e:e + 256]) is not None)
+
+
 def xml_error(text: str) -> str | None:
     """XML として読めなければ、その理由を返す（XML でないファイルは None）。"""
     if not re.match(r"\s*(?:<\?xml|<[A-Za-z])", text):
@@ -1433,21 +1519,44 @@ def unique_path(dst: Path, used: set) -> Path:
     return cand
 
 
+def _write_private(path: Path, write, encoding: str) -> None:
+    """一時ファイルに書いてから置き換える（途中で止まっても前の対応表が壊れない）。
+    元の値やパスワードが入るので、Mac / Linux では自分だけが読める権限にする。"""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with tmp.open("w", encoding=encoding, newline="") as f:
+            write(f)
+        if os.name != "nt":
+            os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
+
 def save_mapping(mapping: dict, json_path: Path) -> Path:
     json_path.parent.mkdir(parents=True, exist_ok=True)
-    json_path.write_text(json.dumps(mapping, ensure_ascii=False, indent=1), encoding="utf-8")
+    text = json.dumps(mapping, ensure_ascii=False, indent=1)
+    _write_private(json_path, lambda f: f.write(text), "utf-8")
     csv_path = json_path.with_suffix(".csv")
     order = {c: i for i, c in enumerate(CATEGORIES)}
     rows = sorted(mapping["entries"], key=lambda e: (order.get(e["category"], 99), e["masked"]))
-    with csv_path.open("w", encoding="utf-8-sig", newline="") as f:
+    scope_jp = {"global": "ファイル全体", "local": "見つかった箇所のみ", "span": "見つかった箇所のみ"}
+
+    def write_csv(f):
         w = csv.writer(f)
         w.writerow(["種類", "種類の説明", "元の値", "マスク後の値", "置き換えた範囲",
                     "置き換えた回数（累計）", "最初に見つかった場所"])
-        scope_jp = {"global": "ファイル全体", "local": "見つかった箇所のみ", "span": "見つかった箇所のみ"}
         for e in rows:
             w.writerow([e["category"], CATEGORIES.get(e["category"], ""), e["original"],
                         e["masked"], scope_jp.get(e["scope"], e["scope"]), e["count"],
                         e["first_seen"]])
+
+    try:
+        _write_private(csv_path, write_csv, "utf-8-sig")
+    except OSError as ex:
+        print(f"[注意] {csv_path} を保存できませんでした（{ex.strerror or ex}）。"
+              f"Excel などで開いている場合は閉じてください。{json_path.name} は保存したので、元に戻す作業はできます。")
     return csv_path
 
 
@@ -1463,8 +1572,11 @@ def leak_check(masker: Masker, results: list, limit: int = 20) -> list[str]:
     found, seen = [], set()
     for fname, masked_text in results:
         starts = Masker._line_starts(masked_text)
+        xml = looks_like_xml(masked_text)
         for m in rx.finditer(masked_text):
             if (fname, m.group(0)) in seen:
+                continue
+            if xml and in_xml_tag_name(masked_text, m.start(), m.end()):
                 continue
             seen.add((fname, m.group(0)))
             e = targets[m.group(0)]
@@ -1499,12 +1611,29 @@ def load_rules(path: str | None) -> dict:
         rules = json.loads(p.read_text(encoding="utf-8-sig"))
     except json.JSONDecodeError as ex:
         raise SystemExit(f"エラー: {path} の {ex.lineno} 行目の書き方に誤りがあります（{ex.msg}）")
+    if not isinstance(rules, dict):
+        raise SystemExit(f"エラー: {path} は {{ }} で囲んだ形で書いてください（README の rules.json の例を参照）")
+    words = rules.get("words", {})
+    if not isinstance(words, dict):
+        raise SystemExit(f'エラー: {path} の words は {{"NAME": ["語1", "語2"]}} の形で書いてください')
+    for cat, ws in words.items():
+        if str(cat).upper() not in WORD_CATEGORIES:
+            raise SystemExit(f"エラー: {path} の words に「{cat}」は書けません。書ける種類: {', '.join(WORD_CATEGORIES)}"
+                             f"（パスワードや説明文の中の語も NAME に書いてください）")
+        if not isinstance(ws, list) or not all(isinstance(w, str) for w in ws):
+            raise SystemExit(f'エラー: {path} の words の「{cat}」は ["語1", "語2"] のように [ ] で囲んで書いてください')
+    for key in ("ignore", "patterns"):
+        if not isinstance(rules.get(key, []), list):
+            raise SystemExit(f'エラー: {path} の {key} は ["…", "…"] のように [ ] で囲んで書いてください')
     for item in rules.get("patterns", []):
-        rx = item["regex"] if isinstance(item, dict) else item
+        rx = item.get("regex", "") if isinstance(item, dict) else item
         try:
-            re.compile(rx)
-        except re.error as ex:
+            groups = re.compile(rx).groupindex
+        except (re.error, TypeError) as ex:
             raise SystemExit(f"エラー: {path} の patterns の正規表現に誤りがあります: {rx}（{ex}）")
+        if not any(group_category(g) for g in groups):
+            raise SystemExit(f"エラー: {path} の patterns の正規表現に、(?P<SERIAL>…) のような"
+                             f"種類の名前のグループがありません: {rx}")
     return rules
 
 
@@ -1513,6 +1642,8 @@ def cmd_mask(args) -> int:
     for p in expand_inputs(args.inputs):
         if has_tag(p.name, "masked") or p.name in (MAP_FILENAME, MAP_CSV_FILENAME):
             print(f"（対象外）{disp(p)}: マスク済みのファイルと対応表はマスクしません")
+        elif has_tag(p.name, "ai") or has_tag(p.name, "restored"):
+            print(f"（対象外）{disp(p)}: AI の回答（.ai.）と元に戻したファイル（.restored.）はマスクしません")
         else:
             inputs.append(p)
     if not inputs:
@@ -1695,6 +1826,19 @@ def _parser(sub, name, **kw):
     return p
 
 
+def bits_arg(lo: int, hi: int):
+    """--ipv4-host-bits などの値の確認（範囲外だとアドレスがマスクされなくなるため）。"""
+    def conv(s: str) -> int:
+        try:
+            v = int(s)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{lo}〜{hi} の整数で指定してください")
+        if not lo <= v <= hi:
+            raise argparse.ArgumentTypeError(f"{lo}〜{hi} の整数で指定してください（指定された値: {v}）")
+        return v
+    return conv
+
+
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python confmask.py", add_help=False,
                                  formatter_class=JpHelpFormatter,
@@ -1720,10 +1864,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="対応表のファイル（省略時: コンフィグと同じフォルダの mask_map.json。既にあれば引き継ぐ）")
     m.add_argument("--out-dir", metavar="フォルダ",
                    help="作ったファイルの保存先（省略時: コンフィグと同じフォルダ）")
-    m.add_argument("--ipv4-host-bits", type=int, default=8, metavar="ビット数",
-                   help="IPv4 の末尾で置き換えずに残すビット数（省略時: 8 = 最後の数字はそのまま）")
-    m.add_argument("--ipv6-host-bits", type=int, default=16, metavar="ビット数",
-                   help="IPv6 の末尾で置き換えずに残すビット数（省略時: 16）")
+    m.add_argument("--ipv4-host-bits", type=bits_arg(0, 8), default=8, metavar="ビット数",
+                   help="IPv4 の末尾で置き換えずに残すビット数 0〜8（省略時: 8 = 最後の数字はそのまま）")
+    m.add_argument("--ipv6-host-bits", type=bits_arg(0, 64), default=16, metavar="ビット数",
+                   help="IPv6 の末尾で置き換えずに残すビット数 0〜64（省略時: 16）")
     m.add_argument("--no-check", action="store_true", help="マスク後の確認を省略する")
     # 以前のオプション名（互換用・ヘルプには出さない）
     m.add_argument("-o", "--outdir", dest="out_dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
