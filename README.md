@@ -22,6 +22,19 @@ AI の回答を元の値に戻す（**復元**）ためのツールです。
 | NEC（NECプラットフォームズ） | UNIVERGE IX（ルーター）、UNIVERGE QX（スイッチ） | `show running-config`、`show current-configuration` |
 | 古河電気工業 | FITELnet F70 / F71 / F200 / F220 / F221 / F2200 など | `show running-config` |
 | バッファロー | 法人向け VPN ルーター VR-U500X | CLI のコマンド（設定を入力したコマンドやログ） |
+| アライドテレシス | AlliedWare Plus（AR4050S / AR3050S / x シリーズなど）、AlliedWare（CentreCOM AR450S / AR260S などの旧機種） | `show running-config`、旧機種の設定スクリプト（.cfg） |
+| Arista Networks | 7000 シリーズなど（EOS） | `show running-config`、`show version` |
+| HPE Aruba Networking | AOS-CX（CX 6000 / 6300 / 8000 など）、AOS-Switch（2930F など。旧 ProCurve） | `show running-config` |
+| アラクサラネットワークス | AX シリーズ | `show running-config` |
+| APRESIA Systems（旧 日立電線） | ApresiaNP シリーズ（AEOS-NP）、Apresia13000 / 3400 / 5400 シリーズ（AEOS） | `show running-config` |
+| Check Point | Quantum / Gaia OS | clish の `show configuration`（ファイアウォールのルールは SmartConsole で管理するため対象外） |
+| SonicWall | TZ / NSa シリーズ（SonicOS 6.5 / 7） | `show current-config` |
+| Sophos | Sophos Firewall（XGS / XG） | 設定のエクスポート（API の Entities.xml） |
+| WatchGuard | Firebox（Fireware） | 設定ファイル（config.xml） |
+| IIJ | SEIL シリーズ | `show config` |
+| センチュリー・システムズ | FutureNet NXR / WXR / VXR シリーズ | `show config` |
+| F5 | BIG-IP | `tmsh list` の表示、bigip.conf |
+| A10 Networks | Thunder（ACOS） | `show running-config` |
 
 - 上の表にない機器でも、IP アドレス・MAC アドレス・メールアドレス・FQDN と、`hostname` や `password` などのよくある書き方はマスクします。
   見落としがあれば `rules.json` に追加できます（「[自動で見つからない名前をマスクしたい](#自動で見つからない名前案件名拠点名顧客名などをマスクしたい)」参照）。
@@ -297,6 +310,28 @@ CLI（TELNET / SSH / コンソール）で設定を入力したコマンドや�
 - `lanaddress 192.168.70.0/255.255.255.0` のような「アドレス/サブネットマスク」の書き方も、ネットワークとして置き換えます
 - `show config all` の表示はマニュアルに例がないため確認できていません。うまくマスクされない項目があれば `rules.json` に追加してください
 
+### そのほかのメーカーのコンフィグをマスクしたい
+
+アライドテレシス、Arista、HPE Aruba、アラクサラ、APRESIA、Check Point、SonicWall、Sophos、WatchGuard、IIJ SEIL、
+FutureNet NXR、F5 BIG-IP、A10 も、ほかの機器と同じコマンドでマスクします。主にマスクするものは次のとおりです。
+
+| メーカー | 主にマスクするもの |
+|---|---|
+| アライドテレシス | `ppp username` / `ppp password`、`crypto isakmp key ... hostname ...`、`tunnel local name` / `tunnel remote name`、`zone` / `network` / `host` / `application` の名前、内蔵 RADIUS の `user ... password`。旧機種の `SET SYSTEM NAME=`・`USER=`・`PASSWORD=`・`CREATE ENCO KEY=... VALUE=`・`LOCALID=` / `REMOTEID=`（大文字・小文字どちらでも） |
+| Arista | `username ... secret`、BGP の `peer group` 名と `password`、MLAG の `domain-id`、CloudVision の `-cvauth=key,...`、`show version` のシリアル番号と MAC アドレス |
+| HPE Aruba | AOS-CX の `user ... password ciphertext`・`snmpv3 user`・`radius-server ... key ciphertext`・`snmp-server system-location`、AOS-Switch の `password manager user-name ... sha1 ...`・`local-user` |
+| アラクサラ / APRESIA | Cisco と同じ書き方の項目に加えて、APRESIA の `snmp-server name`（装置名）、`snmp-server community rw ...`、`snmp-server host コミュニティ アドレス` |
+| Check Point | `set hostname`、`set domainname`、`add user` / `set user ... password-hash`、RADIUS の `secret`、SNMP のコミュニティと `usm user` のパスフレーズ、`comments` |
+| SonicWall | `firewall-name`、アドレスオブジェクト・サービスオブジェクト・VPN ポリシーの名前、`shared-secret`、`ike-id`（`X0 Subnet` のような最初からある名前は残します） |
+| Sophos / WatchGuard | XML の `<Name>`・`<Username>`・`<Password>`・`<PresharedKey>`・`<LocalID>`・`<HostName>`、WatchGuard の `<system-name>`・`<name>`・`<pre-shared-key>`・`<user-name>`（`Any` や `Firebox` などは残します） |
+| IIJ SEIL | `ppp add` の名前・`identifier`・`passphrase`、`ike preshared-key add`、`ike peer add` / `ike proposal add` / `ipsec security-association add` の名前、`my-identifier` / `peers-identifier` |
+| FutureNet NXR | `ppp username ... password ...`、`ppp account username ...`、`authentication pre-share`、`self-identity` / `remote identity`、`ipsec access-list` の名前 |
+| F5 BIG-IP | `/Common/名前` の名前の部分（pool / virtual / node / profile / monitor / self / vlan など）、`auth user`、`encrypted-password`、`passphrase`、`community-name`、`sys-contact` / `sys-location`、`chassis-id` |
+| A10 | `admin ... password`、`slb server` / `service-group` / `virtual-server` / `template` / `health monitor` の名前、`passphrase`、`radius-server ... secret` |
+
+- `/Common/` のようなパーティション名、`host ppp0` のようなインタフェース名、`zone public` のような一般的なゾーン名は残します
+- Sophos・WatchGuard は、XML のファイル（`.xml`）のまま指定してください。WatchGuard の `config.xml.gz` は、先に展開してからマスクします
+
 ### マスクしたくない項目がある
 
 `--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
@@ -394,7 +429,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
 | FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
 | EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
-| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID、ヤマハの login user、NEC・FITELnet・バッファローの PPPoE の認証 ID など） | `netadmin01` → `USER-0001` |
+| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID、ヤマハの login user、各社の PPPoE の認証 ID など） | `netadmin01` → `USER-0001` |
 | SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
 | UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
 | NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、SSID、FortiGate・Palo Alto のアドレス名・ルール名、富士通の相手情報名、ヤマハの IKE の ID・FWX のグループ名など） | `ACL-SALES-IN` → `NAME-0001` |
@@ -525,6 +560,17 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 | `samples\ix1.txt` | NEC UNIVERGE IX2215（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN） |
 | `samples\fitel1.txt` | 古河電工 FITELnet F70（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN） |
 | `samples\vr1.txt` | バッファロー VR-U500X（CLI で設定を入力したときのログ） |
+| `samples\at1.txt` / `samples\ar1.txt` | アライドテレシス AR4050S（AlliedWare Plus）/ AR450S（AlliedWare） |
+| `samples\arista1.txt` | Arista 7050（DC のリーフスイッチ、`show version` 付き） |
+| `samples\arubacx1.txt` / `samples\aruba1.txt` | HPE Aruba CX 6300（AOS-CX）/ 2930F（AOS-Switch） |
+| `samples\ax1.txt` | アラクサラ AX3660S |
+| `samples\apresia1.txt` | APRESIA ApresiaNP2100（AEOS-NP）と Apresia13200（AEOS） |
+| `samples\checkpoint1.txt` | Check Point Gaia（clish の `show configuration`） |
+| `samples\sonicwall1.txt` | SonicWall TZ370（`show current-config`） |
+| `samples\sophos1.xml` / `samples\watchguard1.xml` | Sophos Firewall（Entities.xml）/ WatchGuard Firebox（config.xml） |
+| `samples\seil1.txt` | IIJ SEIL/X4 |
+| `samples\nxr1.txt` | FutureNet NXR |
+| `samples\f5-1.conf` / `samples\a10-1.txt` | F5 BIG-IP（bigip.conf）/ A10 Thunder |
 
 1. マスクする
 

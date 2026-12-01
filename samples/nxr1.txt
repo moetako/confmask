@@ -1,0 +1,42 @@
+AKT-NXR#show config
+!
+hostname AKT-NXR
+!
+ip access-list akt_ppp0_in permit any 198.51.100.160 udp any 500
+!
+ipsec access-list AKT-TO-HQ ip 192.168.160.0/24 10.0.0.0/8
+!
+ipsec local policy 1
+ address ip
+ self-identity fqdn akita-branch
+!
+ipsec isakmp policy 1
+ description tokyo-hq
+ authentication pre-share Akt#IPsec2026
+ hash sha256
+ encryption aes128
+ group 14
+ isakmp-mode aggressive
+ remote address ip 203.0.113.10
+ remote identity fqdn tokyo-hq
+ local policy 1
+!
+ipsec tunnel policy 1
+ set transform esp-aes128 esp-sha256-hmac
+ set key-exchange isakmp 1
+ match address AKT-TO-HQ
+!
+ppp account username tanaka password Tn#L2TP2026
+!
+interface ppp 0
+ ip address 198.51.100.160/32
+ ip masquerade
+ ip access-group in akt_ppp0_in
+ ppp username acme-akita@isp.example.ne.jp password Akt0PPPoE!
+ ipsec policy 1
+!
+interface ethernet 0
+ ip address 192.168.160.1/24
+!
+snmp-server community AktRO2026 ro
+!

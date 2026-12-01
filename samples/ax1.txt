@@ -1,0 +1,24 @@
+KMJ-AX3660S# show running-config
+#Last modified by operator at Tue Dec  1 10:00:00 2026 with version 12.1.R1
+!
+hostname "KMJ-AX3660S"
+!
+vlan 1
+  name "VLAN0001"
+!
+vlan 50
+  name "KMJ-USERS"
+!
+interface gigabitethernet 1/0/1
+  switchport mode access
+  switchport access vlan 50
+  description "to KMJ-RTX1300 lan1"
+!
+interface vlan 50
+  ip address 192.168.110.254 255.255.255.0
+!
+ip host kmj-file01 192.168.110.20
+radius-server host 10.10.1.40 key "Kmj#Radius2026"
+snmp-server community "KmjRO2026" ro
+snmp-server host 10.10.1.20 traps "KmjTrap2026" version 2c snmp
+snmp-server location "Kumamoto Chuo-ku 2F"

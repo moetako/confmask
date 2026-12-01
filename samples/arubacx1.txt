@@ -1,0 +1,22 @@
+NGN-CX6300# show running-config
+Current configuration:
+!
+!Version ArubaOS-CX FL.10.13.1000
+!export-password: default
+hostname NGN-CX6300
+user admin group administrators password ciphertext AQBapWNgYm9rN3J4dGVzdA==
+user netadmin01 group administrators password ciphertext AQBapXJlYWxseXNlY3JldA==
+radius-server host 10.10.1.40 key ciphertext AQBapUZha2VSYWRpdXNLZXk= vrf mgmt
+snmp-server community NgnRO2026
+snmp-server system-location Nagano Office 2F
+snmp-server system-contact noc@acme-tokyo.co.jp
+snmpv3 user ngnmon auth sha auth-pass ciphertext AQBapQXV0aFBhc3M= priv aes priv-pass ciphertext AQBapUHJpdlBhc3M=
+!
+vlan 1
+vlan 30
+    name NGN-USERS
+interface 1/1/1
+    description to NGN-AR4050S lan
+    no shutdown
+    vlan access 30
+!

@@ -1,0 +1,24 @@
+OKY-NP2100#show running-config
+hostname OKY-NP2100
+!
+username netadmin01 privilege 15 password 0 Oky#Admin2026
+enable password 0 Oky#Enable2026
+!
+vlan 60
+ name OKY-USERS
+!
+interface ethernet 1/0/1
+ description to OKY-IX2215 GE2
+ switchport access vlan 60
+!
+snmp-server community OkyRO2026 view CommunityView ro
+snmp-server location Okayama Kita-ku 7F
+radius-server host 10.10.1.40 key Oky#Radius2026
+!
+end
+! --- Apresia13200 (AEOS 8) ---
+hostname OKY-AP13200
+username opsuser adpro
+snmp-server name OKY-AP13200
+snmp-server community rw OkyRW2026 10.10.1.0 255.255.255.0
+snmp-server host OkyTrap2026 10.10.1.20 version 2

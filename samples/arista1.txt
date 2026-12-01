@@ -1,0 +1,50 @@
+DC1-LEAF01#show running-config
+! Command: show running-config
+! device: DC1-LEAF01 (DCS-7050SX3-48YC8, EOS-4.31.2F)
+!
+daemon TerminAttr
+   exec /usr/bin/TerminAttr -cvaddr=cvp01.dc.acme-tokyo.co.jp:9910 -cvauth=key,Cvp#Key2026 -cvvrf=MGMT -taillogs
+   no shutdown
+!
+hostname DC1-LEAF01
+ip name-server vrf MGMT 10.10.1.53
+!
+snmp-server location Tokyo DC1 Rack A12
+snmp-server community DcRO2026 ro
+!
+username netadmin01 privilege 15 role network-admin secret sha512 $6$Hk2nS9xQ$abcdefghijklmnopqrstuvwxyz0123456789ABCDEF
+!
+vlan 110
+   name DC1-WEB
+!
+vrf instance MGMT
+!
+interface Ethernet1
+   description to-DC1-SPINE01 Et1
+   no switchport
+   ip address 10.255.1.1/31
+!
+interface Management1
+   vrf MGMT
+   ip address 10.10.1.11/24
+!
+mlag configuration
+   domain-id DC1-MLAG01
+   local-interface Vlan4094
+   peer-address 10.255.255.2
+   peer-link Port-Channel10
+!
+router bgp 65101
+   router-id 10.255.0.11
+   neighbor DC1-SPINES peer group
+   neighbor DC1-SPINES remote-as 65100
+   neighbor DC1-SPINES password 7 AbCdEf1234567890==
+   neighbor 10.255.1.0 peer group DC1-SPINES
+!
+end
+DC1-LEAF01#show version
+Arista DCS-7050SX3-48YC8
+Hardware version: 11.20
+Serial number: JPE21234567
+Hardware MAC address: 001c.7312.3456
+System MAC address: 001c.7312.3456

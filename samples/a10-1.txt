@@ -1,0 +1,35 @@
+DC1-TH1040#show running-config
+!Current configuration: 312 bytes
+hostname DC1-TH1040
+!
+admin netadmin01 password encrypted A10EncPassVal0123456789abcdef
+  privilege write
+!
+snmp-server community read A10RO2026
+snmp-server location Tokyo DC1 Rack C07
+radius-server host 10.10.1.40 secret A10#Radius2026
+!
+health monitor acme-http-hm
+  method http url GET /health
+!
+slb server acme-web01 10.20.10.21
+  port 80 tcp
+    health-check acme-http-hm
+!
+slb server acme-web02 10.20.10.22
+  port 80 tcp
+!
+slb service-group acme-web-sg tcp
+  member acme-web01 80
+  member acme-web02 80
+!
+slb template client-ssl acme-www-ssl
+  cert acme-www-cert
+  key acme-www-key passphrase encrypted A10KeyPass0123456789
+!
+slb virtual-server acme-www-vip 203.0.113.90
+  port 443 https
+    service-group acme-web-sg
+    template client-ssl acme-www-ssl
+!
+end

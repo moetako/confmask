@@ -1,0 +1,61 @@
+NIG-AR4050S#show running-config
+!
+service password-encryption
+!
+hostname NIG-AR4050S
+!
+username manager privilege 15 password 8 $1$bJoVec4D$JwOJGPr7YqoExA0GVasdE0
+!
+crypto isakmp key Nig#IPsec2026 hostname tokyo-hq
+crypto isakmp profile NIG-ISAKMP
+ version 1 mode aggressive
+ transform 1 integrity SHA256 encryption AES256 group 14
+crypto isakmp peer dynamic profile NIG-ISAKMP
+crypto ipsec profile NIG-IPSEC
+ transform 1 protocol esp integrity SHA256 encryption AES256
+!
+zone NIG-OFFICE
+ network lan
+  ip subnet 192.168.80.0/24
+!
+zone public
+ network wan
+  ip subnet 0.0.0.0/0 interface ppp0
+  host ppp0
+   ip address dynamic interface ppp0
+!
+application isakmp
+ protocol udp
+ dport 500
+!
+interface eth1
+ encapsulation ppp 0
+!
+interface vlan1
+ description Niigata Office LAN
+ ip address 192.168.80.1/24
+!
+interface tunnel0
+ tunnel source ppp0
+ tunnel destination 203.0.113.10
+ tunnel local name niigata-branch
+ tunnel remote name tokyo-hq
+ tunnel protection ipsec profile NIG-IPSEC
+ tunnel mode ipsec ipv4
+!
+interface ppp0
+ ppp ipcp dns request
+ keepalive
+ ip address negotiated
+ ppp username acme-niigata@isp.example.ne.jp
+ ppp password Nig0PPPoE!
+ ip tcp adjust-mss pmtu
+!
+radius-server local
+ server enable
+ user tanaka password Tn#Radius2026
+!
+snmp-server community NigRO2026 ro
+snmp-server location Niigata Chuo-ku 4F
+!
+end

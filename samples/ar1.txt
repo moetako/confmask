@@ -1,0 +1,17 @@
+# CentreCOM AR450S configuration
+set system name="TOY-AR450S"
+set system location="Toyama Station Bldg 3F" contact="noc@acme-tokyo.co.jp"
+add user=secoff password=Toy#SecOff2026 priv=securityofficer
+create ppp=0 over=eth0-any
+set ppp=0 over=eth0-any user=acme-toyama@isp.example.ne.jp password=Toy0PPPoE! lqr=off bap=off echo=on
+enable ip
+add ip int=eth1 ip=192.168.90.1 mask=255.255.255.0
+add ip int=ppp0 ip=198.51.100.90 mask=255.255.255.255
+add ip rou=0.0.0.0 mask=0.0.0.0 int=ppp0 next=0.0.0.0
+create snmp community=ToyRO2026
+create enco key=1 type=general value="Toy#IPsec2026"
+create isakmp policy="toy-hq" peer=203.0.113.10 key=1 sendn=true
+set isakmp policy="toy-hq" localid="toyama-branch" remoteid="tokyo-hq"
+create ipsec policy="toy-vpn" int=ppp0 action=ipsec keymanagement=isakmp bundle=1 peer=203.0.113.10
+enable isakmp
+enable ipsec

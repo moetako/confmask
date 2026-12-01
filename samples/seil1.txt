@@ -1,0 +1,19 @@
+hostname "KCZ-SEIL-X4"
+timezone "Japan"
+environment login-timer 300
+ppp add KCZ-FLETS keepalive 30 ipcp enable ipcp-address on ipcp-dns on ipv6cp disable authentication-method auto identifier "acme-kochi@isp.example.ne.jp" passphrase "Kcz0PPPoE!" tcp-mss auto
+interface lan0 add 192.168.150.1/24
+interface pppoe0 over lan1
+interface pppoe0 ppp-configuration KCZ-FLETS
+interface ipsec0 tunnel 198.51.100.150 203.0.113.10
+route add default pppoe0
+route add 10.0.0.0/8 ipsec0
+ike preshared-key add "tokyo-hq" "Kcz#IPsec2026"
+ike proposal add KCZ-IKEP encryption aes256 hash sha256 authentication preshared-key dh-group modp2048 lifetime-of-time 1d
+ike peer add KCZ-PEER address 203.0.113.10 exchange-mode aggressive proposals KCZ-IKEP my-identifier fqdn "kochi-branch" peers-identifier fqdn "tokyo-hq" initial-contact enable tunnel-interface enable
+ipsec security-association proposal add KCZ-SAP pfs-group modp2048 authentication-algorithm hmac-sha256 encryption-algorithm aes256 lifetime-of-time 8h
+ipsec security-association add KCZ-SA tunnel-interface ipsec0 ike KCZ-SAP esp enable
+snmp enable
+snmp community "KczRO2026"
+snmp location "Kochi Station 2F"
+snmp contact "noc@acme-tokyo.co.jp"

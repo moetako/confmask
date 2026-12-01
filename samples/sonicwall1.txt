@@ -1,0 +1,21 @@
+admin@TKM-TZ370> show current-config
+administration
+    firewall-name "TKM-TZ370"
+    exit
+address-object ipv4 "TKM-FileServer" host 192.168.130.20 zone LAN
+address-object ipv4 "HQ-Networks" network 10.0.0.0 255.0.0.0 zone VPN
+address-group ipv4 "TKM-Servers"
+    address-object ipv4 "TKM-FileServer"
+    exit
+service-object "TKM-App" TCP 8443 8443
+vpn policy site-to-site "TKM-to-HQ"
+    enable
+    gateway primary 203.0.113.10
+    auth-method shared-secret
+        shared-secret "Tkm#IPsec2026"
+        ike-id local sonicwall-id "takamatsu-branch"
+        ike-id peer sonicwall-id "tokyo-hq"
+        exit
+    network local name "X0 Subnet"
+    network remote name "HQ-Networks"
+    exit

@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<profile>
+ <system-parameters>
+  <device-conf>
+   <system-name>GIF-T45</system-name>
+   <system-contact>noc@acme-tokyo.co.jp</system-contact>
+   <location>Gifu Station 5F</location>
+   <domain-name>gifu.acme-tokyo.co.jp</domain-name>
+  </device-conf>
+ </system-parameters>
+ <address-group-list>
+  <address-group>
+   <name>Any</name>
+  </address-group>
+  <address-group>
+   <name>GIF-Servers.1.alm</name>
+   <description>Gifu servers</description>
+  </address-group>
+ </address-group-list>
+ <ike-policy-list>
+  <ike-policy>
+   <name>GIF-to-HQ</name>
+   <pre-shared-key>Gif#IPsec2026</pre-shared-key>
+   <remote-gateway>203.0.113.10</remote-gateway>
+  </ike-policy>
+ </ike-policy-list>
+ <user-list>
+  <user>
+   <user-name>tanaka</user-name>
+   <password>Tn#WatchGuard2026</password>
+  </user>
+ </user-list>
+</profile>

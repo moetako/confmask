@@ -1,0 +1,22 @@
+KGS-GW01> show configuration
+#
+# Configuration of KGS-GW01
+# Language version: 15.1v1
+#
+set hostname KGS-GW01
+set domainname kagoshima.acme-tokyo.co.jp
+set timezone Asia / Tokyo
+add user netadmin01 uid 0 homedir /home/netadmin01
+set user netadmin01 gid 100 shell /etc/cli.sh
+set user netadmin01 password-hash $6$rounds=10000$KgsSalt$ZYXWVUTSRQPONMLKJIHGFEDCBA9876543210zyxwvutsrqp
+set expert-password-hash $1$KgsExp$0123456789abcdefABCDEF
+add aaa radius-servers priority 1 host 10.10.1.40 port 1812 prompt-secret off secret Kgs#Radius2026 timeout 3
+set snmp agent on
+set snmp community KgsRO2026 read-only
+set snmp location "Kagoshima Office 3F"
+set snmp contact noc@acme-tokyo.co.jp
+add snmp usm user kgsmon security-level authPriv auth-pass-phrase Snmp#Auth2026 privacy-pass-phrase Snmp#Priv2026
+set interface eth1 comments "Kagoshima LAN"
+set interface eth1 ipv4-address 192.168.120.1 mask-length 24
+set static-route default nexthop gateway address 198.51.100.121 on
+add host name kgs-log01 ipv4-address 192.168.120.30

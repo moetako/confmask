@@ -101,13 +101,14 @@ fortinet_ssl_rsa4096 fortinet_ssl_ecdsa256 fortinet_ssl_ecdsa384 fortinet_ssl_ed
 fortinet_gui_server self-sign
 ipsec ike ikev1 ikev2 ppp pppoe ipoe ngn l2tp gre lan wan ether wlan internet remote template main
 aggressive esp ah bgp ospf rip eigrp vrrp dhcp nat napt acl qos syslog ntp snmp proxydns
+firebox any-external any-trusted any-optional any-bovpn http https tmsh
 """.split())  # 最後の2行: コマンドの単語と同じ名前（例: 富士通の remote 0 ap 0 name ipsec）
 
 # よくある名前：検出位置だけマスクし、全文置換はしない
 COMMON_WORDS = set("""
 admin administrator root cisco user guest operator monitor support test manager readonly
 netadmin super router switch ciscoasa fortigate huawei quidway h3c localhost firewall srx
-juniper public private yamaha
+juniper public private yamaha secoff securityofficer
 """.split())
 
 SECRET_VALUE_IGNORE = {"encryption", "key-string", "key", "address", "local", "remote",
@@ -151,7 +152,7 @@ UUID_RX = (rf"(?<![{AW}-])[0-9A-Fa-f]{{8}}-[0-9A-Fa-f]{{4}}-[0-9A-Fa-f]{{4}}"
 _TLDS = ("com|net|org|local|lan|corp|internal|intra|intranet|home|biz|info|gov|edu|mil|cloud"
          "|xyz|app|dev|site|online|tech|shop|work|tokyo|osaka|nagoya|yokohama|kyoto|okinawa"
          "|[a-z]{2}")   # 最後は国別のドメイン（jp・uk・nl など 2 文字）
-FQDN_RX = (rf"(?<![{AW}.@-])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{{0,61}}[A-Za-z0-9])?\.)+"
+FQDN_RX = (rf"(?<![{AW}.@-])(?!(?<=/)[A-Za-z0-9_-]+\.(?:sh|py|js|pl|rb|gz|so|db|md|ps|ts|go|cf|rc|io)(?![{AW}.-]))(?:[A-Za-z0-9](?:[A-Za-z0-9-]{{0,61}}[A-Za-z0-9])?\.)+"
            rf"(?i:{_TLDS})(?![{AW}-]|\.[A-Za-z0-9])")
 EMAIL_RX = (rf"(?<![{AW}.+-])[A-Za-z0-9_.+-]+@(?:[A-Za-z0-9-]+\.)+[A-Za-z]{{2,}}"
             rf"(?![{AW}-])")
@@ -305,7 +306,7 @@ _r(r"^[ \t]*(?:tacacs|radius)[ \t]+server[ \t]+", V("NAME"))
 _r(r"\bserver[ \t]+name[ \t]+", V("NAME"))
 _r(r"^[ \t]*ip[ \t]+dhcp[ \t]+pool[ \t]+", V("NAME"))
 _r(r"^[ \t]*nameif[ \t]+", V("NAME"))
-_r(r"^[ \t]*name[ \t]+", V("NAME"), r"[ \t]*;?[ \t]*\r?$")
+_r(r"^[ \t]*name[ \t]+(?!\"?(?:VLAN\d{4}|DEFAULT_VLAN)\"?[ \t]*;?[ \t]*\r?$)", V("NAME"), r"[ \t]*;?[ \t]*\r?$")  # 初期値の VLAN 名は除く
 _r(r"^[ \t]*name[ \t]+", IPV4_CORE, r"[ \t]+", V("NAME"))
 _r(r"\bneighbor[ \t]+(?!pre-shared-key[ \t])(?P<NAME>[A-Za-z][^\s]*)[ \t]+\S")
 _r(r"\bpeer-group[ \t]+", V("NAME"))
@@ -334,7 +335,7 @@ _r(r"^[ \t]*context[ \t]+", V("NAME"))
 _r(r"^[ \t]*snmp-server[ \t]+(?:group|view)[ \t]+", V("NAME"))
 _r(r"^[ \t]*(?:ip|ipv6)[ \t]+route[ \t]+[^\r\n]*?[ \t]name[ \t]+", V("NAME"))           # スタティックルートの名前
 _r(r"\bclient[ \t]+configuration[ \t]+group[ \t]+", V("NAME"))                          # Cisco Easy VPN
-_r(r"^[ \t]+pool[ \t]+", V("NAME"))
+_r(r"^[ \t]+pool[ \t]+(?!/)", V("NAME"))
 _r(r"\baddress-pool[ \t]+", V("NAME"))
 _r(r"^[ \t]*wlan[ \t]+", V("NAME"), r"[ \t]+\d+[ \t]+", V("NAME", "2"))                 # Cisco WLC: wlan <名前> <ID> <SSID>
 _r(r"^[ \t]*set[ \t]+(?:ssid|localid|peerid|admin-server-cert|server-cert|local-cert|certificate)[ \t]+",
@@ -353,26 +354,28 @@ _SKW = (r"(?:secret|password|passwd|encrypted-password|auth-password|priv-passwo
         r"|pre-shared-key|authentication-key|auth-key|psksecret|ppk-secret|passphrase"
         r"|shared-secret|shared-key|private-key|wpa-psk|md5-key|plain-text-password|simple-password)")
 _SPRE = (r"(?:(?:\d{1,2}|ENC|cipher|simple|irreversible-cipher|ascii|hex|ascii-text|hexadecimal|encrypted|text"
-         r"|level[ \t]+\d+|sha|md5|local|remote|clear|hidden|plain)[ \t]+)*")
+         r"|level[ \t]+\d+|sha|sha1|sha256|sha512|md5|local|remote|clear|hidden|plain|plaintext|ciphertext)[ \t]+)*")
 # 富士通の password admin set / password format / password aaa / password authtype は
 # 直後の語がパスワードではないので除外する（値は富士通の規則で検出）
-_r(r"(?<!\bauthentication[ \t])(?<!setup[ \t])(?<!authuser[ \t])\b", _SKW,
-   r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype)(?:[ \t]|$))", _SPRE, SV)
+_r(r"(?<!\bauthentication[ \t])(?<!setup[ \t])(?<!authuser[ \t])(?<!prompt-)\b", _SKW,
+   r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype|manager|operator)(?:[ \t]|$))", _SPRE, SV)
 _r(r"\bpre-shared-key[ \t]+address[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
-_r(r"^[ \t]*(?:tacacs-server|radius-server)\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
+_r(r"^[ \t]*(?:tacacs-server|radius-server)\b[^\r\n]*?\bkey[ \t]+(?:(?:\d|ciphertext|plaintext|encrypted)[ \t]+)?", SV)
 _r(r"^[ \t]*server-private[ \t]+[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*key[ \t]+\d[ \t]+", SV)
 # radius server / tacacs server / Easy VPN グループの下の「 key 値」（key chain の「 key 1」は除く）
-_r(r"^[ \t]+key[ \t]+(?!\d+[ \t]*\r?$)(?:(?:authentication|accounting|authorization)[ \t]+)?", _SPRE, SV)
+_r(r"^[ \t]+key[ \t]+(?!\d+[ \t]*\r?$)(?!/)(?!\S+[ \t]+passphrase\b)"
+   r"(?:(?:authentication|accounting|authorization)[ \t]+)?", _SPRE, SV)
 _r(r"\bpac[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"\bstandby[ \t]+(?:\d+[ \t]+)?authentication[ \t]+(?!(?:md5|text)\b)", SV)            # HSRP の平文の鍵
 _r(r"\bset-key[ \t]+(?:ascii|hex)[ \t]+\d[ \t]+", SV)                                       # Cisco WLC の PSK
 _r(r"\bcrypto[ \t]+isakmp[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"\bmessage-digest-key[ \t]+\d+[ \t]+md5[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"\bauthentication[ \t]+text[ \t]+", SV)
-_r(r"\b(?:auth|priv)[ \t]+(?:md5|sha\S*|aes\S*|des\S*|3des)(?:[ \t]+\d+)?[ \t]+(?:encrypted[ \t]+)?", SV)
+_r(r"\b(?:auth|priv)[ \t]+(?:md5|sha\S*|aes\S*|des\S*|3des)(?:[ \t]+\d+)?[ \t]+(?:encrypted[ \t]+)?"
+   r"(?!(?:auth|priv)-pass\b)", SV)
 _r(r"\bauthentication-mode[ \t]+\S+[ \t]+(?:(?:cipher|plain|simple)[ \t]+)?", SV)
-_r(r"\bsnmp-server[ \t]+community[ \t]+", SV)
+_r(r"\bsnmp-server[ \t]+community[ \t]+(?:(?:ro|rw|read|write|read-write|read-only)[ \t]+)?", SV)
 _r(r"\bsnmp-agent[ \t]+community[ \t]+(?:(?:read|write)[ \t]+)?(?:cipher[ \t]+)?", SV)
 _r(r"\bsnmp(?:v1|v2c)?[ \t]+(?:trap[ \t]+)?community[ \t]+(?:(?:read-only|read-write)[ \t]+)?", SV)
 _r(r"^[ \t]*community[ \t]+", V("SECRET"), r"[ \t]*\{")
@@ -398,7 +401,7 @@ _r(r"^[ \t]*(?:set[ \t]+)?(?:description|descr|comments?)[ \t]+(?!", YIF, r"[ \t
 _r(r"\bremark[ \t]+", DESCV)
 _r(r"\b(?:neighbor|peer)[ \t]+\S+[ \t]+description[ \t]+", DESCV)                       # BGP の相手の説明
 _r(r"^[ \t]*set[ \t]+dn[ \t]+", DESCV)                                                    # FortiGate の LDAP DN
-_r(r"^[ \t]*(?:snmp-server|snmp-agent(?:[ \t]+sys-info)?)[ \t]+(?:location|contact)[ \t]+", DESCV)
+_r(r"^[ \t]*(?:snmp-server|snmp-agent(?:[ \t]+sys-info)?)[ \t]+(?:system-)?(?:location|contact)[ \t]+", DESCV)
 _r(r"^[ \t]*(?:set[ \t]+)?(?:location|contact|contact-info|login-banner)[ \t]+", DESCV)
 _r(r"^[ \t]*set[ \t]+alias[ \t]+", DESCV)
 _r(r"^[ \t]*banner[ \t]+\S+[ \t]+(?P<bd>\^C|[^\w\s])(?:\r?\n)?(?P<DESC>[\s\S]*?)(?:\r?\n)?(?P=bd)")
@@ -441,7 +444,7 @@ _r(r"\bphash[ \t]+", SV)
 _r(r"\bpre-shared-key[ \t]+key[ \t]+", SV)
 _r(r"\b(?:snmp-community-string|authentication-password|privacy-password|bind-password)[ \t]+", SV)
 _r(r"(?P<SECRET>-AQ==[A-Za-z0-9+/=]+)")                               # PAN-OS の暗号化文字列
-_r(r"^[ \t]*set[ \t]+[^\r\n]*?\b(?:description|comment|login-banner|location|contact)[ \t]+", DESCV)
+_r(r"^[ \t]*set[ \t]+[^\r\n]*?\b(?:description|comments?|login-banner|location|contact)[ \t]+", DESCV)
 _r(r"^[ \t]*set[ \t]+[^\r\n]*\bserver-profile[ \t]+ldap[ \t]+\S+[ \t]+(?:base|bind-dn)[ \t]+", DESCV)
 
 # --- Palo Alto（PAN-OS）: XML の要素の中身 ---
@@ -515,7 +518,7 @@ _rk(r"\bike[ \t]+(?:local|remote)-id[ \t]+\S+[ \t]+(?:keyid|key-id|fqdn|user-fqd
 _rk(r"^[ \t]*(?:ppp[ \t]+(?:profile|binding)|ike[ \t]+(?:proposal|policy|keepalive|local-id|remote-id)"
     r"|ike[ \t]+nat-traversal[ \t]+policy|ipsec[ \t]+(?:autokey-proposal|autokey-map|dynamic-map|local-id|remote-id)"
     r"|ipsec[ \t]+policy[ \t]+tunnel|watch-group|network-monitor|ip[ \t]+dhcp[ \t]+(?:profile|binding))[ \t]+"
-    r"(?!(?:\d+|interval|timeout|address)(?:[ \t]|\r?$))", W("NAME"))     # Huawei / H3C の ike proposal 10 などは除く
+    r"(?!(?:\d+|interval|timeout|address|add|delete|modify)(?:[ \t]|\r?$))", W("NAME"))     # Huawei / H3C の ike proposal 10 などは除く
 _rk(r"^[ \t]*ike[ \t]+policy[ \t]+\S+[ \t]+peer[ \t]+\S+[ \t]+key[ \t]+\S+[ \t]+(?:mode[ \t]+\S+[ \t]+)?", W("NAME"))
 _rk(r"^[ \t]*ipsec[ \t]+(?:autokey-map|dynamic-map)[ \t]+\S+[ \t]+\S+[ \t]+(?:peer[ \t]+\S+[ \t]+)?", W("NAME"))
 _r(r"^[ \t]*(?:radius|tacacs)[ \t]+host\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", FSV)
@@ -559,6 +562,100 @@ _r(_BF, r"setup[ \t]+management[ \t]+snmp[ \t]+trap[ \t]+[^\r\n]*?[ \t]comm[ \t]
 _r(_BF, r"setup[ \t]+management[ \t]+proxy[ \t]+enable[ \t]+\S+[ \t]+\d+[ \t]+", W("USER"), r"[ \t]+", FSV)
 _r(_BF, r"setup[ \t]+management[ \t]+remote-adt[ \t]+enable[ \t]+\S+[ \t]+\d+[ \t]+", FSV)
 _r(_BF, r"net[ \t]+route[ \t]+rip2-auth[ \t]+[^\r\n]*?[ \t]key[ \t]+", FSV)
+
+# --- アライドテレシス AlliedWare Plus（AR / x シリーズ）と FutureNet NXR ---
+_r(r"^[ \t]*ppp[ \t]+(?:account[ \t]+)?username[ \t]+", W("USER"), r"(?:[ \t]+password[ \t]+", FSV, r")?")
+_rk(r"\bcrypto[ \t]+isakmp[ \t]+(?:key[ \t]+\S+|peer)[ \t]+hostname[ \t]+", W("NAME"))
+_rk(r"\bcrypto[ \t]+isakmp[ \t]+peer\b[^\r\n]*?[ \t]profile[ \t]+", W("NAME"))
+_rk(r"^[ \t]*tunnel[ \t]+(?:local|remote)[ \t]+name[ \t]+", W("NAME"))
+_rk(r"^[ \t]*zone[ \t]+(?!(?:public|private|dmz|inside|outside|internal|external)[ \t]*\r?$)", W("NAME"), r"[ \t]*\r?$")
+_rk(r"^[ \t]+(?:network|host)[ \t]+(?![a-z]+\d+(?:[./]\d+)*[ \t]*\r?$)", W("NAME"), r"[ \t]*\r?$")   # host ppp0 は除く
+_rk(r"^[ \t]*application[ \t]+", W("NAME"), r"[ \t]*\r?$")
+_r(r"^[ \t]*user[ \t]+", W("USER"), r"[ \t]+password[ \t]+")
+_r(r"\bauthentication[ \t]+pre-share[ \t]+", FSV)                                   # NXR
+_rk(r"^[ \t]*(?:remote|local)[ \t]+identity[ \t]+(?:fqdn|user-fqdn|key-id)[ \t]+", W("NAME"))
+_rk(r"^[ \t]*ipsec[ \t]+access-list[ \t]+(?!\d+[ \t])", W("NAME"))
+
+# --- アライドテレシス AlliedWare（旧 CentreCOM AR。大文字・小文字を区別しない「項目=値」の形式） ---
+_r(r"(?i:\bset[ \t]+system[ \t]+name)=", V("HOST"))
+_r(r"(?i:\bset[ \t]+system\b[^\r\n]*?[ \t](?:location|contact))=", V("DESC"))
+_r(r"(?<![\w-])(?i:user|username|login)=", V("USER"))
+_r(r"(?<![\w-])(?i:password|passwd|secret|community)=", SV)
+_r(r"(?i:\bcreate[ \t]+enco[ \t]+key=\d+[^\r\n]*?[ \t]value)=", SV)
+_r(r"(?i:\b(?:isakmp|ipsec)[ \t]+policy)=", V("NAME"))
+_r(r"(?<![\w-])(?i:localid|remoteid)=", V("NAME"))
+
+# --- Arista EOS ---
+_r(r"-cvauth=(?:key|token),(?P<SECRET>[^\s,]+)")
+_rk(r"\bpeer[ \t]+group[ \t]+", W("NAME"))
+_rk(r"^[ \t]*domain-id[ \t]+", W("NAME"))
+
+# --- HPE Aruba AOS-CX / AOS-Switch（ProCurve） ---
+_r(r"^[ \t]*user[ \t]+", W("USER"), r"[ \t]+group[ \t]+")
+_r(r"\bsnmpv3[ \t]+user[ \t]+", W("USER"))
+_r(r"\b(?:auth|priv)-pass[ \t]+(?:(?:ciphertext|plaintext)[ \t]+)?", SV)
+_r(r"\buser-name[ \t]+", V("USER"))
+_r(r"\blocal-user[ \t]+", V("USER"))
+_r(r"^[ \t]*password[ \t]+(?:manager|operator)\b[^\r\n]*?[ \t](?:sha1|plaintext)[ \t]+", SV)
+
+# --- APRESIA（AEOS） ---
+_r(r"^[ \t]*snmp-server[ \t]+name[ \t]+", V("HOST"))
+_r(r"\bsnmp-server[ \t]+host[ \t]+(?!", IPV4_CORE, r"(?![\w.]))", SV, r"[ \t]+", IPV4_CORE,
+   r"(?![\w.])(?![ \t]+(?:community|poll|trap)\b)")   # ASA の snmp-server host inside 10.1.1.1 community X は除く
+
+# --- Check Point Gaia（clish の show configuration） ---
+_r(r"^[ \t]*add[ \t]+user[ \t]+", V("USER"))
+_r(r"^[ \t]*set[ \t]+domainname[ \t]+", V("DOMAIN"))
+_r(r"\bsnmp[ \t]+usm[ \t]+user[ \t]+", V("USER"))
+_r(r"\b(?:auth|privacy)-pass-phrase(?:-hashed)?[ \t]+", SV)
+_r(r"^[ \t]*add[ \t]+host[ \t]+name[ \t]+", V("HOST"))
+
+# --- SonicWall SonicOS（show current-config） ---
+_r(r"\bfirewall-name[ \t]+", V("HOST"))
+_SW_BUILTIN = r'(?!"(?:X\d+[ \t][^"]*|(?:LAN|WAN|DMZ|VPN|WLAN|Firewalled)[ \t]Subnets|All[ \t][^"]*|Any)")'
+_r(r"\b(?:address-object|address-group)[ \t]+(?:ipv4|ipv6|fqdn|mac)[ \t]+", _SW_BUILTIN, V("NAME"))
+_r(r"\b(?:service-object|service-group)[ \t]+", _SW_BUILTIN, V("NAME"))
+_r(r"\bvpn[ \t]+policy[ \t]+(?:site-to-site|tunnel-interface)[ \t]+", V("NAME"))
+_r(r"^[ \t]*network[ \t]+(?:local|remote)[ \t]+name[ \t]+", _SW_BUILTIN, V("NAME"))
+_r(r"\bike-id[ \t]+(?:local|peer)[ \t]+\S+[ \t]+", V("NAME"))
+_r(r"\b(?:get|set|trap)-community[ \t]+", SV)
+
+# --- IIJ SEIL ---
+_rk(r"^[ \t]*(?:ppp|ike[ \t]+(?:peer|proposal)|ipsec[ \t]+security-association(?:[ \t]+proposal)?"
+    r"|ipsec[ \t]+security-policy)[ \t]+add[ \t]+", V("NAME"))
+_r(r"^[ \t]*ppp[ \t]+add\b[^\r\n]*?[ \t]identifier[ \t]+", V("USER"))
+_r(r"\bike[ \t]+preshared-key[ \t]+(?:add|modify)[ \t]+", V("NAME"), r"[ \t]+", SV)
+_rk(r"\b(?:my|peers)-identifier[ \t]+(?:fqdn|user-fqdn|keyid)[ \t]+", V("NAME"))
+_r(r"^[ \t]*snmp[ \t]+(?:location|contact)[ \t]+", DESCV)
+
+# --- F5 BIG-IP（tmsh / bigip.conf）: /パーティション/名前 の名前の部分 ---
+_r(r"^[ \t]*(?:ltm[ \t]+(?:pool|virtual|node|virtual-address|snatpool|rule|policy"
+   r"|(?:monitor|profile|persistence|data-group)[ \t]+\S+)|net[ \t]+(?:vlan|self|trunk|route|route-domain))"
+   r"[ \t]+/[\w.-]+/(?P<NAME>[^\s/{]+)")
+_r(r"^[ \t]*auth[ \t]+user[ \t]+", V("USER"))
+_r(r"\bcommunity-name[ \t]+", SV)
+_r(r"^[ \t]*sys-(?:contact|location)[ \t]+", DESCV)
+_r(r"\bchassis-id[ \t]+(?P<SERIAL>[^\s;]+)")
+_r(r"\bChassis[ \t]+Serial[ \t]+(?![Nn]um)(?P<SERIAL>\S+)")
+_r(r"\bRegistration[ \t]+[Kk]ey[ \t]*:?[ \t]*(?P<SERIAL>[A-Z0-9]{5}(?:-[A-Z0-9]{5,7}){2,})")
+
+# --- A10 Thunder（ACOS） ---
+_r(r"^[ \t]*admin[ \t]+", W("USER"), r"(?=[ \t]+password\b)")
+_rk(r"^[ \t]*(?:slb[ \t]+(?:server|service-group|virtual-server|template[ \t]+\S+)|health[ \t]+monitor"
+    r"|ip[ \t]+nat[ \t]+pool)[ \t]+", W("NAME"))
+_rk(r"^[ \t]+(?:member|service-group|health-check|template[ \t]+\S+)[ \t]+", W("NAME"))
+_rk(r"^[ \t]+key[ \t]+(?!/)", W("NAME"), r"(?=[ \t]+passphrase\b)")
+_rk(r"^[ \t]+cert[ \t]+(?!/)", W("NAME"), r"[ \t]*\r?$")
+
+# --- XML の設定ファイル（Sophos Firewall の Entities.xml、WatchGuard の config.xml） ---
+_r(r"<(?P<xs2>Password|EncryptedPassword|PresharedKey|PreSharedKey|SharedSecret|Secret|CommunityName"
+   r"|AuthenticationPassword|PrivacyPassword|pre-shared-key|shared-key|shared-secret|community)>"
+   r"(?P<SECRET>[^<]+)</(?P=xs2)>")
+_r(r"<(?P<xu2>Username|UserName|LoginName|user-name|login-name)>(?P<USER>[^<\s]+)</(?P=xu2)>")
+_r(r"<(?P<xh2>HostName|system-name)>(?P<HOST>[^<\s]+)</(?P=xh2)>")
+_r(r"<(?P<xn2>Name|name|LocalID|RemoteID)>(?P<NAME>[^<]+)</(?P=xn2)>")
+_r(r"<(?P<xd2>Description|HostNameDesc|system-contact)>(?P<DESC>[^<]+)</(?P=xd2)>")
+_r(r"<domain-name>(?P<DOMAIN>[^<\s]+)</domain-name>")
 
 # PAN-OS の XML: <entry name="..."> のタグ（名前は Masker._xml_entries で親の要素から判断）
 XML_TOKEN_RX = re.compile(
