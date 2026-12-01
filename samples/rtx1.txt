@@ -1,0 +1,90 @@
+# show config
+# RTX1300 Rev.23.00.19 (Wed Jul 29 10:00:00 2026)
+# MAC Address : ac:44:f2:12:34:50 - ac:44:f2:12:34:57
+# Memory 1024Mbytes, 8LAN
+# Reporting Date: Dec 1 10:00:00 2026
+console prompt SPR-RTX1300
+login user netadmin01 *
+user attribute netadmin01 administrator=2
+administrator password *
+description 1 "ACME Sapporo branch router"
+ip route default gateway pp 1
+ip route 10.0.0.0/8 gateway tunnel 1
+ip lan1 address 192.168.40.1/24
+description lan1 "Sapporo Office LAN"
+pp select 1
+ description pp PRV/PPPoE/0:NTT-East-FLETS
+ pp always-on on
+ pppoe use lan2
+ pp auth accept pap chap
+ pp auth myname acme-sapporo@isp.example.ne.jp Spr0PPPoE!
+ ppp lcp mru on 1454
+ ppp ipcp ipaddress on
+ ppp ipcp msext on
+ ppp ccp type none
+ ip pp address 198.51.100.40/32
+ ip pp mtu 1454
+ ip pp nat descriptor 1000
+ netvolante-dns hostname host pp server=1 acme-sapporo.aa0.netvolante.jp
+pp enable 1
+pp select anonymous
+ pp bind tunnel11-tunnel12
+ pp auth request mschap-v2
+ pp auth username tanaka Tn#RemoteVPN1
+ pp auth username sato St#RemoteVPN2
+ ppp ipcp ipaddress on
+ ppp ipcp msext on
+ ip pp remote address pool 192.168.40.200-192.168.40.209
+ ip pp mtu 1258
+pp enable anonymous
+tunnel select 1
+ description tunnel to-TKY-HQ
+ ipsec tunnel 1
+  ipsec sa policy 1 1 esp aes-cbc sha-hmac
+  ipsec ike keepalive use 1 on
+  ipsec ike local address 1 192.168.40.1
+  ipsec ike local name 1 sapporo-branch key-id
+  ipsec ike pre-shared-key 1 text Spr#IPsec2026
+  ipsec ike remote address 1 203.0.113.10
+  ipsec ike remote name 1 tokyo-hq key-id
+ ip tunnel tcp mss limit auto
+tunnel enable 1
+tunnel select 11
+ tunnel encapsulation l2tp
+ ipsec tunnel 101
+  ipsec sa policy 101 11 esp aes-cbc sha-hmac
+  ipsec ike keepalive use 11 off
+  ipsec ike local address 11 192.168.40.1
+  ipsec ike nat-traversal 11 on
+  ipsec ike pre-shared-key 11 text Spr#L2TP2026
+  ipsec ike remote address 11 any
+ l2tp tunnel disconnect time off
+ ip tunnel tcp mss limit auto
+tunnel enable 11
+ipsec auto refresh on
+ipsec transport 1 101 udp 1701
+nat descriptor type 1000 masquerade
+nat descriptor address outer 1000 198.51.100.40
+nat descriptor masquerade static 1000 1 192.168.40.1 udp 500
+nat descriptor masquerade static 1000 2 192.168.40.1 esp
+nat descriptor masquerade static 1000 3 192.168.40.1 udp 4500
+nat descriptor masquerade static 1000 4 192.168.40.1 udp 1701
+dhcp service server
+dhcp server rfc2131 compliant except remain-silent
+dhcp scope 1 192.168.40.2-192.168.40.191/24
+dhcp scope bind 1 192.168.40.10 ethernet 00:a0:de:12:34:56
+dhcp scope bind 1 192.168.40.11 01 00 a0 de 65 43 21
+dns host lan1
+dns server pp 1
+dns domain sapporo.acme-tokyo.co.jp
+dns static a nas01.sapporo.acme-tokyo.co.jp 192.168.40.20
+snmp host 10.10.1.20
+snmp community read-only SprRO2026
+snmp trap host 10.10.1.20
+snmp trap community SprTrap2026
+snmp sysname SPR-RTX1300
+snmp syslocation "Sapporo Chuo-ku Bldg 5F"
+snmp syscontact noc@acme-tokyo.co.jp
+mail server smtp 1 smtp.acme-tokyo.co.jp smtp-auth spr-notify Ml#Notify2026 plain
+mail template 1 1 From:spr-rtx@acme-tokyo.co.jp To:noc@acme-tokyo.co.jp Subject:SPR-RTX1300
+l2tp service on

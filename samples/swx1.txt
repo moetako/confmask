@@ -1,0 +1,49 @@
+SPR-SWX2310#show running-config
+!
+! - Running Configuration -
+! Current Time: Tue Dec  1 10:00:00 JST 2026
+!
+dns-client enable
+!
+hostname SPR-SWX2310
+!
+password-encryption enable
+!
+username netadmin01 privilege on password 8 3AF2C1D0E9B8A7F6
+!
+vlan database
+ vlan 10 name SPR-USERS
+ vlan 20 name SPR-VOICE
+!
+interface port1.1
+ description to SPR-RTX1300 lan1
+ switchport mode trunk
+ switchport trunk allowed vlan add 10,20
+!
+interface port1.2
+ switchport mode access
+ switchport access vlan 10
+!
+interface vlan1
+ ip address 192.168.40.240/24
+!
+ip route 0.0.0.0/0 192.168.40.1
+!
+snmp-server location Sapporo Chuo-ku Bldg 5F EPS
+snmp-server contact noc@acme-tokyo.co.jp
+snmp-server community SprSwRO ro
+snmp-server host 10.10.1.20 traps version 2c SprSwRO
+snmp-server user sprmon users auth sha Snmp3Auth! priv aes Snmp3Priv!
+!
+radius-server host 10.10.1.40 key R4dius#Spr
+!
+end
+SPR-SWX2310#show environment
+[Device]
+  Model              : SWX2310-10G
+  BootROM version    : 1.00
+  Firmware version   : Rev.2.04.20 (Mon Sep  1 00:00:00 2025)
+  Board version      : 00
+  Serial             : S0A123456
+  Device ID          : 1234567-2345678-3456789-12345
+  MAC-Address        : ac44.f212.3458

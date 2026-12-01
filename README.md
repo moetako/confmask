@@ -210,6 +210,31 @@ python confmask.py mask sir1.txt
 - `vlan 40 name server` や `remote 1 name backup` のように英小文字と数字だけの名前は、名前を設定した行だけを置き換えます
   （`lan 0 ip dhcp service server` の `server` のようなコマンドの単語は置き換えません）
 
+### ヤマハ（RTX / NVR / FWX / vRX / SWX）のコンフィグをマスクしたい
+
+ルーター・ファイアウォール（RTX / NVR / FWX / vRX）は `show config`、スイッチ（SWX）は `show running-config` の表示をテキストファイルに保存して、ほかの機器と同じコマンドでマスクします。
+`show environment` の表示（シリアル番号・装置 ID・MAC アドレス）が一緒に入っていても構いません。
+
+```
+python confmask.py mask rtx1.txt
+```
+
+| 種類 | マスクするもの（例） |
+|---|---|
+| HOST | `console prompt`、`snmp sysname`、プロンプト（`SPR-RTX1300#`）、`ip host` / `dns static` の名前、SWX の `hostname` |
+| USER | `login user`、`user attribute`、PPPoE の認証 ID（`pp auth myname` の 1 つ目）、リモートアクセスのユーザ（`pp auth username`）、メールの `smtp-auth` / POP のユーザ、`snmpv3 usm user`、SWX の `username` / `snmp-server user` |
+| SECRET | 上のユーザのパスワード、IKE の事前共有鍵（`ipsec ike pre-shared-key 1 text ...`）、`l2tp tunnel auth on` の鍵、BGP の鍵、SNMP のコミュニティ（`snmp community read-only ...`・`snmp trap community`）、SWX の `password 8 ...`・RADIUS の `key` |
+| NAME | IKE の ID（`ipsec ike local name` / `ipsec ike remote name`）、`tunnel multipoint local name`、FWX のポリシーのグループ名（`ip policy address group 101 name=...`）、VLAN 名（`vid=201 name=...`、SWX の `vlan 10 name ...`）、DHCP 予約の `text` 名 |
+| DESC | `description lan1 ...`・`description pp ...`・`description tunnel ...`・`description 1 ...`、`snmp syslocation` / `snmp syscontact`、FWX の `pp name` / `provider lan2 name` |
+| SERIAL | `show environment` の `serial=`・`Serial :`・`Device ID :`、DHCP 予約のクライアント ID（`dhcp scope bind 1 192.168.0.10 01 00 a0 de ...`） |
+| ASN | `bgp neighbor 1 2914 ...` のパブリック AS 番号 |
+
+- `description lan1 ...` の `lan1`、`pp`、`tunnel` のようなインタフェースの語は残し、その後ろの説明文だけを置き換えます
+- `login user admin *` や `administrator password *` のように `*` で隠されたパスワードは、そのまま残します
+- `ipsec ike local name 1 l2tpv3` のように、IKE の ID がコマンドの単語と同じ英小文字の名前のときは、名前を設定した行だけを置き換えます
+  （`tunnel encapsulation l2tpv3` のようなコマンドは置き換えません）
+- 初期設定のプロンプト `Yamaha#` の `Yamaha` は、見つけた行だけを置き換えます（`Yamaha Corporation` などの表記は残ります）
+
 ### マスクしたくない項目がある
 
 `--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
@@ -307,10 +332,10 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
 | FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
 | EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
-| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID など） | `netadmin01` → `USER-0001` |
+| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID、ヤマハの login user など） | `netadmin01` → `USER-0001` |
 | SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
 | UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
-| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、SSID、FortiGate・Palo Alto のアドレス名・ルール名、富士通の相手情報名など） | `ACL-SALES-IN` → `NAME-0001` |
+| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、SSID、FortiGate・Palo Alto のアドレス名・ルール名、富士通の相手情報名、ヤマハの IKE の ID・FWX のグループ名など） | `ACL-SALES-IN` → `NAME-0001` |
 | DESC | 説明文（description、remark、banner、snmp location など） | `To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` → `DESC-0001` |
 | SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、無線 LAN の事前共有キー、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001`、`-AQ==c2Vj…` → `SECRET-0005` |
 | CERT | 証明書のデータ | 証明書の 16 進データ → `CERT-0001` |
@@ -329,7 +354,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 - `ipsec`、`pppoe`、`internet` のように、コマンドの単語と同じ一般的な名前は置き換えません。
 
 対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Palo Alto（XML・set 形式・`{ }` 形式）、Juniper（階層形式・set 形式）、Huawei / H3C、
-富士通（エフサステクノロジーズ）Si-R / SR-S / SR-X / SR-M。
+富士通（エフサステクノロジーズ）Si-R / SR-S / SR-X / SR-M、ヤマハ RTX / NVR / FWX / vRX / SWX。
 文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
 
 ---
@@ -434,6 +459,9 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 | `samples\sir1.txt` | 富士通 Si-R（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN。BGP の相手は本社の AS） |
 | `samples\srs1.txt` | 富士通 SR-S（SR-X も同じ書き方） |
 | `samples\srm1.txt` | 富士通 SR-M（無線 LAN アクセスポイント） |
+| `samples\rtx1.txt` | ヤマハ RTX1300（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN。L2TP/IPsec のリモートアクセス） |
+| `samples\swx1.txt` | ヤマハ SWX2310（`show running-config` と `show environment` の表示） |
+| `samples\fwx1.txt` | ヤマハ FWX120（ポリシーフィルター） |
 
 1. マスクする
 
