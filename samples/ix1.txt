@@ -1,0 +1,83 @@
+HIR-IX2215# show running-config
+! NEC Portable Internetwork Core Operating System Software
+! IX Series IX2215 (magellan-sec) Software, Version 10.7.18, RELEASE SOFTWARE
+! Current time Dec 01-Tue-2026 10:00:00 JST
+!
+hostname HIR-IX2215
+timezone +09 00
+!
+logging buffered 131072
+logging timestamp datetime
+!
+username netadmin01 password plain 1 Ix#Admin2026 administrator
+!
+ip ufs-cache enable
+ip route default GigaEthernet0.1
+ip route 10.0.0.0/8 Tunnel0.0
+ip dhcp enable
+!
+ip access-list sec-list permit ip src any dest any
+!
+ike proposal HIR-IKE-PROP encryption aes-256 hash sha2-256 group 2048-bit
+!
+ike policy HIR-IKE-POL peer 203.0.113.10 key Hir#IPsec2026 HIR-IKE-PROP
+ike keepalive HIR-IKE-POL 10 3
+ike local-id HIR-IKE-POL keyid hiroshima-branch
+ike remote-id HIR-IKE-POL keyid tokyo-hq
+!
+ipsec autokey-proposal HIR-ESP-PROP esp-aes-256 esp-sha256 lifetime time 3600
+!
+ipsec autokey-map HIR-VPN-MAP sec-list peer 203.0.113.10 HIR-ESP-PROP pfs 2048-bit
+ipsec local-id HIR-VPN-MAP 192.168.50.0/24
+ipsec remote-id HIR-VPN-MAP 10.0.0.0/8
+!
+ip dhcp profile HIR-LAN-DHCP
+  dns-server 192.168.50.1
+!
+ppp profile HIR-FLETS
+  authentication myname acme-hiroshima@isp.example.ne.jp
+  authentication password acme-hiroshima@isp.example.ne.jp Hir0PPPoE!
+!
+radius host ip 10.10.1.40 key 0 R4dius#Hir
+!
+snmp-agent ip enable
+snmp-agent ip community HirRO2026
+snmp-agent ip host 10.10.1.20 HirTrap2026 version 2
+snmp-agent contact noc@acme-tokyo.co.jp
+snmp-agent location Hiroshima Naka-ku 3F
+!
+watch-group HIR-VPN-WATCH 10
+  event 10 ip unreach-host 10.10.1.1 Tunnel0.0 source GigaEthernet2.0
+  action 10 ipsec clear-sa Tunnel0.0
+!
+network-monitor HIR-VPN-WATCH enable
+!
+interface GigaEthernet0.0
+  no ip address
+  shutdown
+!
+interface GigaEthernet0.1
+  description FLETS PPPoE
+  encapsulation pppoe
+  auto-connect
+  ppp binding HIR-FLETS
+  ip address 198.51.100.50/32
+  ip tcp adjust-mss auto
+  ip napt enable
+  ip napt static GigaEthernet0.1 udp 500
+  ip napt static GigaEthernet0.1 50
+  no shutdown
+!
+interface GigaEthernet2.0
+  description Hiroshima Office LAN
+  ip address 192.168.50.1/24
+  ip dhcp binding HIR-LAN-DHCP
+  no shutdown
+!
+interface Tunnel0.0
+  description to-TKY-HQ
+  tunnel mode ipsec
+  ip unnumbered GigaEthernet2.0
+  ip tcp adjust-mss auto
+  ipsec policy tunnel HIR-VPN-MAP out
+  no shutdown

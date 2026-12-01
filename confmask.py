@@ -356,7 +356,8 @@ _SPRE = (r"(?:(?:\d{1,2}|ENC|cipher|simple|irreversible-cipher|ascii|hex|ascii-t
          r"|level[ \t]+\d+|sha|md5|local|remote|clear|hidden|plain)[ \t]+)*")
 # 富士通の password admin set / password format / password aaa / password authtype は
 # 直後の語がパスワードではないので除外する（値は富士通の規則で検出）
-_r(r"\b", _SKW, r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype)(?:[ \t]|$))", _SPRE, SV)
+_r(r"(?<!\bauthentication[ \t])(?<!setup[ \t])(?<!authuser[ \t])\b", _SKW,
+   r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype)(?:[ \t]|$))", _SPRE, SV)
 _r(r"\bpre-shared-key[ \t]+address[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*(?:tacacs-server|radius-server)\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*server-private[ \t]+[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
@@ -397,7 +398,7 @@ _r(r"^[ \t]*(?:set[ \t]+)?(?:description|descr|comments?)[ \t]+(?!", YIF, r"[ \t
 _r(r"\bremark[ \t]+", DESCV)
 _r(r"\b(?:neighbor|peer)[ \t]+\S+[ \t]+description[ \t]+", DESCV)                       # BGP の相手の説明
 _r(r"^[ \t]*set[ \t]+dn[ \t]+", DESCV)                                                    # FortiGate の LDAP DN
-_r(r"^[ \t]*(?:snmp-server|snmp-agent[ \t]+sys-info)[ \t]+(?:location|contact)[ \t]+", DESCV)
+_r(r"^[ \t]*(?:snmp-server|snmp-agent(?:[ \t]+sys-info)?)[ \t]+(?:location|contact)[ \t]+", DESCV)
 _r(r"^[ \t]*(?:set[ \t]+)?(?:location|contact|contact-info|login-banner)[ \t]+", DESCV)
 _r(r"^[ \t]*set[ \t]+alias[ \t]+", DESCV)
 _r(r"^[ \t]*banner[ \t]+\S+[ \t]+(?P<bd>\^C|[^\w\s])(?:\r?\n)?(?P<DESC>[\s\S]*?)(?:\r?\n)?(?P=bd)")
@@ -506,6 +507,59 @@ _r(r"^[ \t]*snmpv3[ \t]+usm[ \t]+user[ \t]+\d+[ \t]+", W("USER"),
 _r(r"\bl2tp[ \t]+tunnel[ \t]+auth[ \t]+on[ \t]+", FSV)
 _r(r"^[ \t]*bgp[ \t]+neighbor[ \t]+\d+[ \t]+", ASNV)
 
+# --- NEC UNIVERGE IX（ルーター） ---
+_r(r"^[ \t]*authentication[ \t]+myname[ \t]+", W("USER"))
+_r(r"^[ \t]*authentication[ \t]+password[ \t]+", W("USER"), r"[ \t]+", FSV)
+_r(r"\bike[ \t]+policy[ \t]+\S+[ \t]+peer[ \t]+\S+[ \t]+key[ \t]+", FSV)
+_rk(r"\bike[ \t]+(?:local|remote)-id[ \t]+\S+[ \t]+(?:keyid|key-id|fqdn|user-fqdn)[ \t]+", W("NAME"))
+_rk(r"^[ \t]*(?:ppp[ \t]+(?:profile|binding)|ike[ \t]+(?:proposal|policy|keepalive|local-id|remote-id)"
+    r"|ike[ \t]+nat-traversal[ \t]+policy|ipsec[ \t]+(?:autokey-proposal|autokey-map|dynamic-map|local-id|remote-id)"
+    r"|ipsec[ \t]+policy[ \t]+tunnel|watch-group|network-monitor|ip[ \t]+dhcp[ \t]+(?:profile|binding))[ \t]+"
+    r"(?!(?:\d+|interval|timeout|address)(?:[ \t]|\r?$))", W("NAME"))     # Huawei / H3C の ike proposal 10 などは除く
+_rk(r"^[ \t]*ike[ \t]+policy[ \t]+\S+[ \t]+peer[ \t]+\S+[ \t]+key[ \t]+\S+[ \t]+(?:mode[ \t]+\S+[ \t]+)?", W("NAME"))
+_rk(r"^[ \t]*ipsec[ \t]+(?:autokey-map|dynamic-map)[ \t]+\S+[ \t]+\S+[ \t]+(?:peer[ \t]+\S+[ \t]+)?", W("NAME"))
+_r(r"^[ \t]*(?:radius|tacacs)[ \t]+host\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", FSV)
+_r(r"\bsnmp-agent[ \t]+(?:ip|ipv6)[ \t]+community[ \t]+", FSV)
+_r(r"\bsnmp-agent[ \t]+(?:ip|ipv6)[ \t]+host[ \t]+\S+[ \t]+", FSV)
+
+# --- 古河電工 FITELnet（F70 / F71 / F200 / F220 / F221 / F2200 など） ---
+_rk(r"^[ \t]*pppoe[ \t]+(?:server|profile)[ \t]+", W("NAME"))
+_rk(r"\btunnel[ \t]+mode[ \t]+pppoe[ \t]+profile[ \t]+", W("NAME"))
+_r(r"^[ \t]*pppoe[ \t]+account[ \t]+", W("USER"), r"[ \t]+", FSV)
+_r(r"^[ \t]+account[ \t]+", W("USER"), r"[ \t]+", FSV, r"[ \t]*\r?$")
+_rk(r"^[ \t]*(?:my-identity|self-identity[ \t]+(?:user-fqdn|fqdn|key-id))[ \t]+", W("NAME"))
+_rk(r"^[ \t]*(?:peer-identity|match[ \t]+identity|set[ \t]+peer)[ \t]+(?:host|user-fqdn|fqdn|key-id)[ \t]+",
+    W("NAME"))
+_rk(r"^[ \t]*(?:set[ \t]+ipsec-policy|crypto[ \t]+ipsec[ \t]+policy)[ \t]+", W("NAME"))
+
+# --- バッファロー VR-U500X（CLI のコマンド。行頭の「$ 」「[edit]$ 」のプロンプトがあってもよい） ---
+_BF = r"^[ \t]*(?:(?:\[edit\])?\$[ \t]*)?"
+_r(_BF, r"setup[ \t]+apname[ \t]+", W("HOST"))
+_r(_BF, r"setup[ \t]+username[ \t]+(?:admin|user)[ \t]+", W("USER"),
+   r"(?:[ \t]+", FSV, r"[ \t]+", W("SECRET", "2"), r")?")
+_r(_BF, r"setup[ \t]+password[ \t]+(?:admin|user)[ \t]+", FSV, r"[ \t]+", W("SECRET", "2"))
+_r(_BF, r"setup[ \t]+authuser[ \t]+(?:add|password)[ \t]+", W("USER"), r"(?:[ \t]+", FSV, r")?")
+_r(_BF, r"setup[ \t]+authuser[ \t]+delete[ \t]+user[ \t]+", W("USER"))
+_rk(_BF, r"ip[ \t]+wan[ \t]+pppoe-profiles[ \t]+(?:add|edit)\b[^\r\n]*?[ \t](?:name|servicename)[ \t]+",
+    W("NAME"))
+_rk(_BF, r"ip[ \t]+wan[ \t]+pppoe-profiles[ \t]+(?:add|edit)\b[^\r\n]*?[ \t]servicename[ \t]+", W("NAME"))
+_r(_BF, r"ip[ \t]+wan[ \t]+pppoe-profiles[ \t]+(?:add|edit)\b[^\r\n]*?[ \t]username[ \t]+", W("USER"))
+_rk(_BF, r"ip[ \t]+wan[ \t]+pppoe[ \t]+(?:connect|unnumbered)[ \t]+", W("NAME"))
+_r(_BF, r"ip[ \t]+ddns[ \t]+[^\r\n]*?[ \t]hostname[ \t]+", W("HOST"))
+_r(_BF, r"ip[ \t]+ddns[ \t]+[^\r\n]*?[ \t]user[ \t]+", W("USER"))
+_rk(_BF, r"vpn[ \t]+ipsec[ \t]+add[ \t]+", W("NAME"))
+_rk(_BF, r"vpn[ \t]+ipsec[ \t]+[^\r\n]*?[ \t]ipsecname[ \t]+", W("NAME"), r"(?:[ \t]+", W("NAME", "2"), r"(?=[ \t]*\r?$))?")
+_rk(_BF, r"vpn[ \t]+ipsec[ \t]+rename[ \t]+ipsecnum[ \t]+\d+[ \t]+", W("NAME"))
+_rk(_BF, r"vpn[ \t]+ipsec[ \t]+[^\r\n]*?[ \t]id[ \t]+", W("NAME"))
+_r(_BF, r"vpn[ \t]+(?:ipsec[ \t]+[^\r\n]*?[ \t]|l2tp[ \t]+)psk[ \t]+", FSV)
+_rk(_BF, r"vpn[ \t]+l2tp[ \t]+radius[ \t]+[^\r\n]*?[ \t]servername[ \t]+", W("NAME"))
+_r(_BF, r"setup[ \t]+management[ \t]+snmp[ \t]+agent[ \t]+[^\r\n]*?[ \t]get[ \t]+", FSV,
+   r"(?:[ \t]+set[ \t]+", W("SECRET", "2"), r")?")
+_r(_BF, r"setup[ \t]+management[ \t]+snmp[ \t]+trap[ \t]+[^\r\n]*?[ \t]comm[ \t]+", FSV)
+_r(_BF, r"setup[ \t]+management[ \t]+proxy[ \t]+enable[ \t]+\S+[ \t]+\d+[ \t]+", W("USER"), r"[ \t]+", FSV)
+_r(_BF, r"setup[ \t]+management[ \t]+remote-adt[ \t]+enable[ \t]+\S+[ \t]+\d+[ \t]+", FSV)
+_r(_BF, r"net[ \t]+route[ \t]+rip2-auth[ \t]+[^\r\n]*?[ \t]key[ \t]+", FSV)
+
 # PAN-OS の XML: <entry name="..."> のタグ（名前は Masker._xml_entries で親の要素から判断）
 XML_TOKEN_RX = re.compile(
     r"<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<[?!][^>]*>"
@@ -569,7 +623,7 @@ FORTI_LINE_RX = re.compile(
 
 # --- ネットワーク（サブネット構造を保つための制約）検出 ---
 NET4_CIDR = re.compile(rf"(?P<a>{IPV4_RX})/(?P<l>\d{{1,2}})(?!\d)")
-NET4_PAIR = re.compile(rf"(?P<a>{IPV4_RX})(?=[ \t]+(?P<m>{IPV4_RX}))")
+NET4_PAIR = re.compile(rf"(?P<a>{IPV4_RX})(?=(?:[ \t]+|/)(?P<m>{IPV4_RX}))")   # 「アドレス マスク」と「アドレス/マスク」
 NET4_LEN = re.compile(rf"\b(?:ip[ \t]+address|ip[ \t]+route-static(?:[ \t]+vpn-instance[ \t]+\S+)?"
                       rf"|network)[ \t]+(?P<a>{IPV4_RX})[ \t]+(?P<l>\d{{1,2}})\b(?!\.)")
 NET6_CIDR = re.compile(rf"(?P<a>{IPV6_RX})/(?P<l>\d{{1,3}})(?!\d)")

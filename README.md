@@ -8,6 +8,25 @@ AI の回答を元の値に戻す（**復元**）ためのツールです。
 - このページのコマンドは Windows の例です。Mac / Linux では、フォルダ名を自分のものに、`\` を `/` に読み替えてください
 - `confmask.py` を別のフォルダに置いた場合は、`python C:\tools\confmask.py mask router1.cfg` のように場所を付けて実行します
 
+## 対応メーカーと機種
+
+| メーカー | 対応シリーズ・機種 | マスクできる形式 |
+|---|---|---|
+| Cisco | IOS / IOS-XE / NX-OS / ASA | `show running-config` |
+| Fortinet | FortiGate | `show full-configuration`・バックアップの .conf |
+| Palo Alto Networks | PA シリーズ・VM シリーズ（PAN-OS） | XML、set 形式、`{ }` 形式、`show system info` |
+| Juniper Networks | SRX / EX / MX など（Junos） | 階層形式、set 形式 |
+| Huawei / H3C | AR / USG / S シリーズ、H3C MSR / S シリーズ | `display current-configuration` |
+| 富士通（エフサステクノロジーズ） | Si-R / SR-S / SR-X / SR-M | `show candidate-config`・`show running-config` |
+| ヤマハ | RTX / NVR / FWX / vRX（ルーター・ファイアウォール）、SWX（スイッチ） | `show config`、`show running-config`、`show environment` |
+| NEC（NECプラットフォームズ） | UNIVERGE IX（ルーター）、UNIVERGE QX（スイッチ） | `show running-config`、`show current-configuration` |
+| 古河電気工業 | FITELnet F70 / F71 / F200 / F220 / F221 / F2200 など | `show running-config` |
+| バッファロー | 法人向け VPN ルーター VR-U500X | CLI のコマンド（設定を入力したコマンドやログ） |
+
+- 上の表にない機器でも、IP アドレス・MAC アドレス・メールアドレス・FQDN と、`hostname` や `password` などのよくある書き方はマスクします。
+  見落としがあれば `rules.json` に追加できます（「[自動で見つからない名前をマスクしたい](#自動で見つからない名前案件名拠点名顧客名などをマスクしたい)」参照）。
+- 文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
+
 ---
 
 ## 使い方（3 ステップ）
@@ -235,6 +254,49 @@ python confmask.py mask rtx1.txt
   （`tunnel encapsulation l2tpv3` のようなコマンドは置き換えません）
 - 初期設定のプロンプト `Yamaha#` の `Yamaha` は、見つけた行だけを置き換えます（`Yamaha Corporation` などの表記は残ります）
 
+### NEC UNIVERGE（IX / QX）のコンフィグをマスクしたい
+
+IX は `show running-config`、QX は `show current-configuration` の表示をテキストファイルに保存して、ほかの機器と同じコマンドでマスクします。
+
+| 種類 | マスクするもの（例） |
+|---|---|
+| HOST | `hostname`（QX は `sysname`）、プロンプト（`HIR-IX2215#`） |
+| USER | `username`、PPPoE の認証 ID（`authentication myname`・`authentication password` の 1 つ目）、QX の `local-user` |
+| SECRET | `username ... password plain 1 ...` のパスワード、PPPoE のパスワード、IKE の事前共有鍵（`ike policy ... key ...`）、`radius host ... key`、SNMP のコミュニティ（`snmp-agent ip community`・`snmp-agent ip host`）、`nm account ... password` |
+| NAME | `ppp profile` / `ppp binding`、`ike proposal` / `ike policy`、IKE の ID（`ike local-id ... keyid`・`ike remote-id ... fqdn`）、`ipsec autokey-proposal` / `autokey-map` / `dynamic-map`、`ip access-list`、`watch-group`、`ip dhcp profile` |
+| DESC | `description`、`snmp-agent contact` / `snmp-agent location` |
+
+- QX スイッチは H3C と同じ書き方なので、H3C の規則でマスクします
+
+### 古河電工 FITELnet のコンフィグをマスクしたい
+
+`show running-config` の表示をテキストファイルに保存して、ほかの機器と同じコマンドでマスクします。
+F70 / F71 / F200 / F2200 の書き方と、F220 / F221 の書き方（`crypto isakmp profile`・`pppoe profile`）の両方に対応しています。
+
+| 種類 | マスクするもの（例） |
+|---|---|
+| HOST | `hostname`、プロンプト |
+| USER | PPPoE の認証 ID（`pppoe account` の 1 つ目、F220 は `pppoe profile` の中の `account`） |
+| SECRET | PPPoE のパスワード、IKE の事前共有鍵（`key ascii ...`）、SNMP のコミュニティ |
+| NAME | `pppoe server` の接続先名、`pppoe profile`、`crypto map`、IKE の ID（`my-identity`・`peer-identity host`・`self-identity user-fqdn`・`match identity`・`set peer host`）、`crypto isakmp profile`、`set ipsec-policy` |
+| DESC | `description`、`snmp-server location` |
+
+### バッファロー VR-U500X のコンフィグをマスクしたい
+
+VR-U500X は、Web の設定画面で保存する設定ファイル（`.bin`）が暗号化されているため、そのままではマスクできません。
+CLI（TELNET / SSH / コンソール）で設定を入力したコマンドや、その操作ログをテキストファイルに保存してマスクします。
+行の先頭に `$ ` や `[edit]$ ` のプロンプトが付いていても構いません。
+
+| 種類 | マスクするもの（例） |
+|---|---|
+| HOST | `setup apname`（ブロードステーション名。ログイン時に表示される名前も同じ値に置き換えます）、`ip ddns ... hostname` |
+| USER | `setup username`、`setup authuser add`（内蔵 RADIUS のユーザ）、PPPoE の `username`、`ip ddns ... user`、`setup management proxy` のユーザ |
+| SECRET | `setup password`・`setup username` の古いパスワードと新しいパスワード、PPPoE の `password`、拠点間 VPN とリモートアクセス VPN の `psk`、RADIUS の `secret`、SNMP の `get` / `set` / `comm` のコミュニティ、`rip2-auth` の `key` |
+| NAME | PPPoE の接続先名（`name`・`servicename`・`ip wan pppoe connect`）、拠点間 VPN の接続名（`vpn ipsec add`・`ipsecname`）と `id`、RADIUS の `servername` |
+
+- `lanaddress 192.168.70.0/255.255.255.0` のような「アドレス/サブネットマスク」の書き方も、ネットワークとして置き換えます
+- `show config all` の表示はマニュアルに例がないため確認できていません。うまくマスクされない項目があれば `rules.json` に追加してください
+
 ### マスクしたくない項目がある
 
 `--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
@@ -332,7 +394,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
 | FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
 | EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
-| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID、ヤマハの login user など） | `netadmin01` → `USER-0001` |
+| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID、ヤマハの login user、NEC・FITELnet・バッファローの PPPoE の認証 ID など） | `netadmin01` → `USER-0001` |
 | SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
 | UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
 | NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、SSID、FortiGate・Palo Alto のアドレス名・ルール名、富士通の相手情報名、ヤマハの IKE の ID・FWX のグループ名など） | `ACL-SALES-IN` → `NAME-0001` |
@@ -353,9 +415,7 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 - 説明文（DESC）、パスワード（SECRET）、証明書（CERT）、AS 番号（ASN）も、見つけた行だけを置き換えます。
 - `ipsec`、`pppoe`、`internet` のように、コマンドの単語と同じ一般的な名前は置き換えません。
 
-対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Palo Alto（XML・set 形式・`{ }` 形式）、Juniper（階層形式・set 形式）、Huawei / H3C、
-富士通（エフサステクノロジーズ）Si-R / SR-S / SR-X / SR-M、ヤマハ RTX / NVR / FWX / vRX / SWX。
-文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
+対応している機器は、このページの先頭の「[対応メーカーと機種](#対応メーカーと機種)」を見てください。
 
 ---
 
@@ -462,6 +522,9 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 | `samples\rtx1.txt` | ヤマハ RTX1300（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN。L2TP/IPsec のリモートアクセス） |
 | `samples\swx1.txt` | ヤマハ SWX2310（`show running-config` と `show environment` の表示） |
 | `samples\fwx1.txt` | ヤマハ FWX120（ポリシーフィルター） |
+| `samples\ix1.txt` | NEC UNIVERGE IX2215（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN） |
+| `samples\fitel1.txt` | 古河電工 FITELnet F70（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN） |
+| `samples\vr1.txt` | バッファロー VR-U500X（CLI で設定を入力したときのログ） |
 
 1. マスクする
 

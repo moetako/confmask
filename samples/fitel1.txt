@@ -1,0 +1,62 @@
+KNZ-F70# show running-config
+hostname KNZ-F70
+!
+ip route 0.0.0.0 0.0.0.0 pppoe 1
+ip route 10.0.0.0 255.0.0.0 connected ipsecif 1
+!
+access-list 1 permit 192.168.60.0 0.0.0.255
+!
+proxydns mode v4
+vpn enable
+vpnlog enable
+!
+ipsec access-list 1 ipsec ip 192.168.60.0 0.0.0.255 any
+ipsec access-list 64 bypass ip any any
+ipsec transform-set aes256-sha esp-aes-256 esp-sha-hmac
+!
+service dhcp-server
+!
+ip dhcp pool lan 1
+ dns-server 0.0.0.0
+ default-router 0.0.0.0
+exit
+!
+interface ipsecif 1
+ crypto map KNZ-TO-HQ
+exit
+!
+interface lan 1
+ description Kanazawa Office LAN
+ ip address 192.168.60.1 255.255.255.0
+exit
+!
+interface pppoe 1
+ ip address 198.51.100.60
+ ip nat inside source list 1 interface
+ pppoe server KNZ-FLETS
+ pppoe account acme-kanazawa@isp.example.ne.jp Knz0PPPoE!
+ pppoe type host
+exit
+!
+crypto isakmp policy 1
+ authentication prekey
+ encryption aes 256
+ group 5
+ hash sha
+ key ascii Knz#IPsec2026
+ negotiation-mode aggressive
+ my-identity kanazawa-branch
+ peer-identity address 203.0.113.10
+exit
+!
+crypto map KNZ-TO-HQ 1
+ match address 1
+ set peer address 203.0.113.10
+ set pfs group5
+ set transform-set aes256-sha
+exit
+!
+snmp-server community KnzRO2026 RO
+snmp-server location Kanazawa Station 2F
+!
+end

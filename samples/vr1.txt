@@ -1,0 +1,20 @@
+Hello!
+MYJ-VR-U500X
+Welcome to BUFFALO CLI !
+$ edit start
+[edit]$ setup apname MYJ-VR-U500X
+[edit]$ setup username admin netadmin01 “” Myj#Admin2026
+[edit]$ setup authuser add tanaka Tn#Radius2026
+[edit]$ ip lan vlan subnet 1 address 192.168.70.1/24 dhcp enable lease 192.168.70.2 leasenum 32 leasetime 48 gwnotify lanip dnsnotify lanip domainnotify domain
+[edit]$ ip wan pppoe-profiles add name MYJ-FLETS username acme-matsuyama@isp.example.ne.jp password Myj0PPPoE! servicename flets connect always disconnect sndrcv waittime 10 auth auto mtu 1454 mru 1454 keepalive on
+[edit]$ ip wan pppoe connect MYJ-FLETS
+[edit]$ ip ddns ipv4 dyndns hostname acme-matsuyama user myj-ddns password Ddns#2026 interval 10
+[edit]$ vpn ipsec add MYJ-TO-HQ contype remote ph1 enable remote_iptype ipv4 wandev internet remoteip 203.0.113.10 id matsuyama-branch lan_iptype ipv4 lanaddress 10.0.0.0/255.0.0.0 private disable psk Myj#IPsec2026
+[edit]$ vpn ipsec enable ipsecname MYJ-TO-HQ
+[edit]$ vpn l2tp enable
+[edit]$ vpn l2tp psk Myj#L2TP2026
+[edit]$ setup management snmp agent enable version v1v2 get MyjRO2026 set MyjRW2026
+[edit]$ setup management snmp trap enable comm MyjTrap2026 manager 10.10.1.20
+[edit]$ setup syslog client enable server 10.10.1.30
+[edit]$ net route rip2-auth enable id 1 key Rip#Key2026
+[edit]$ edit end
