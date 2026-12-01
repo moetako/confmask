@@ -254,8 +254,8 @@ python confmask.py mask rtx1.txt
 | 種類 | マスクするもの（例） |
 |---|---|
 | HOST | `console prompt`、`snmp sysname`、プロンプト（`SPR-RTX1300#`）、`ip host` / `dns static` の名前、SWX の `hostname` |
-| USER | `login user`、`user attribute`、PPPoE の認証 ID（`pp auth myname` の 1 つ目）、リモートアクセスのユーザ（`pp auth username`）、メールの `smtp-auth` / POP のユーザ、`snmpv3 usm user`、SWX の `username` / `snmp-server user` |
-| SECRET | 上のユーザのパスワード、IKE の事前共有鍵（`ipsec ike pre-shared-key 1 text ...`）、`l2tp tunnel auth on` の鍵、BGP の鍵、SNMP のコミュニティ（`snmp community read-only ...`・`snmp trap community`）、SWX の `password 8 ...`・RADIUS の `key` |
+| USER | `login user`、`user attribute`、PPPoE の認証 ID（`pp auth myname` の 1 つ目）、リモートアクセスのユーザ（`pp auth username`）、XAUTH / EAP の自分の ID（`ipsec ike xauth myname`・`ipsec ike eap myname`）、メールの `smtp-auth` / POP のユーザ、`snmpv3 usm user`、SWX の `username` / `snmp-server user` |
+| SECRET | 上のユーザのパスワード、IKE の事前共有鍵（`ipsec ike pre-shared-key 1 text ...`）、`l2tp tunnel auth on` の鍵、BGP の鍵、RIP の認証キー（`ip lan1 rip auth key text ...`・16 進数の形式）、SNMP のコミュニティ（`snmp community read-only ...`・`snmp trap community`）、SWX の `password 8 ...`・RADIUS の `key` |
 | NAME | IKE の ID（`ipsec ike local name` / `ipsec ike remote name`）、`tunnel multipoint local name`、FWX のポリシーのグループ名（`ip policy address group 101 name=...`）、VLAN 名（`vid=201 name=...`、SWX の `vlan 10 name ...`）、DHCP 予約の `text` 名 |
 | DESC | `description lan1 ...`・`description pp ...`・`description tunnel ...`・`description 1 ...`、`snmp syslocation` / `snmp syscontact`、FWX の `pp name` / `provider lan2 name` |
 | SERIAL | `show environment` の `serial=`・`Serial :`・`Device ID :`、DHCP 予約のクライアント ID（`dhcp scope bind 1 192.168.0.10 01 00 a0 de ...`） |
@@ -317,19 +317,20 @@ FutureNet NXR、F5 BIG-IP、A10 も、ほかの機器と同じコマンドでマ
 
 | メーカー | 主にマスクするもの |
 |---|---|
-| アライドテレシス | `ppp username` / `ppp password`、`crypto isakmp key ... hostname ...`、`tunnel local name` / `tunnel remote name`、`zone` / `network` / `host` / `application` の名前、内蔵 RADIUS の `user ... password`。旧機種の `SET SYSTEM NAME=`・`USER=`・`PASSWORD=`・`CREATE ENCO KEY=... VALUE=`・`LOCALID=` / `REMOTEID=`（大文字・小文字どちらでも） |
+| アライドテレシス | `ppp username` / `ppp password`、`crypto isakmp key ... hostname ...`、`tunnel local name` / `tunnel remote name`、`zone` / `network` / `host` / `application` の名前（ファイアウォールのルールの `from private.lan.web01` のような参照も同じ値に置き換えます）、内蔵 RADIUS の `user ... password`。旧機種の `SET SYSTEM NAME=`・`USER=`・`PASSWORD=`・`CREATE ENCO KEY=... VALUE=`・`LOCALID=` / `REMOTEID=`（大文字・小文字どちらでも） |
 | Arista | `username ... secret`、BGP の `peer group` 名と `password`、MLAG の `domain-id`、CloudVision の `-cvauth=key,...`、`show version` のシリアル番号と MAC アドレス |
-| HPE Aruba | AOS-CX の `user ... password ciphertext`・`snmpv3 user`・`radius-server ... key ciphertext`・`snmp-server system-location`、AOS-Switch の `password manager user-name ... sha1 ...`・`local-user` |
+| HPE Aruba | AOS-CX の `user ... password ciphertext`・`snmpv3 user`・`radius-server ... key ciphertext`・`snmp-server system-location`、AOS-Switch の `password manager user-name ... sha1 ...`・`local-user`、両方の `snmp-server host ... community ...` |
 | アラクサラ / APRESIA | Cisco と同じ書き方の項目に加えて、APRESIA の `snmp-server name`（装置名）、`snmp-server community rw ...`、`snmp-server host コミュニティ アドレス` |
-| Check Point | `set hostname`、`set domainname`、`add user` / `set user ... password-hash`、RADIUS の `secret`、SNMP のコミュニティと `usm user` のパスフレーズ、`comments` |
+| Check Point | `set hostname`、`set domainname`、`add user` / `set user ... password-hash`・`realname`、RADIUS の `secret`、TACACS+ の `key`、SNMP のコミュニティ（`traps receiver ... community` も）と `usm user` のパスフレーズ、`comments` |
 | SonicWall | `firewall-name`、アドレスオブジェクト・サービスオブジェクト・VPN ポリシーの名前、`shared-secret`、`ike-id`（`X0 Subnet` のような最初からある名前は残します） |
 | Sophos / WatchGuard | XML の `<Name>`・`<Username>`・`<Password>`・`<PresharedKey>`・`<LocalID>`・`<HostName>`、WatchGuard の `<system-name>`・`<name>`・`<pre-shared-key>`・`<user-name>`（`Any` や `Firebox` などは残します） |
 | IIJ SEIL | `ppp add` の名前・`identifier`・`passphrase`、`ike preshared-key add`、`ike peer add` / `ike proposal add` / `ipsec security-association add` の名前、`my-identifier` / `peers-identifier` |
 | FutureNet NXR | `ppp username ... password ...`、`ppp account username ...`、`authentication pre-share`、`self-identity` / `remote identity`、`ipsec access-list` の名前 |
-| F5 BIG-IP | `/Common/名前` の名前の部分（pool / virtual / node / profile / monitor / self / vlan など）、`auth user`、`encrypted-password`、`passphrase`、`community-name`、`sys-contact` / `sys-location`、`chassis-id` |
+| F5 BIG-IP | `/Common/名前` の名前の部分（pool / virtual / node / profile / monitor / self / vlan など）、`auth user`、`encrypted-password`、`passphrase`、`$M$...` の暗号化された値（SNMPv3 の `auth-password-encrypted` など）、`community-name`・`traps-community`・traps の `community`、`sys-contact` / `sys-location`、`chassis-id` |
 | A10 | `admin ... password`、`slb server` / `service-group` / `virtual-server` / `template` / `health monitor` の名前、`passphrase`、`radius-server ... secret` |
 
-- `/Common/` のようなパーティション名、`host ppp0` のようなインタフェース名、`zone public` のような一般的なゾーン名は残します
+- `/Common/` のようなパーティション名、`host ppp0` のようなインタフェース名、`zone public` のような一般的なゾーン名、`application isakmp` のようなプロトコル名は残します
+- NEC IX・A10・SEIL などで、英小文字と数字だけの名前（`ike policy ikepol` など）は、コマンドの単語と区別できないため、名前として見つけた行だけを置き換えます
 - Sophos・WatchGuard は、XML のファイル（`.xml`）のまま指定してください。WatchGuard の `config.xml.gz` は、先に展開してからマスクします
 
 ### マスクしたくない項目がある
