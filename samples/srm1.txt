@@ -1,0 +1,29 @@
+ether 1 vlan tag 10,20,99
+ether 1 description to SRS-SENDAI-FL2 port 23
+lan 0 ip address 192.168.99.11/24 3
+lan 0 ip route 0 default 192.168.99.1 1 1
+lan 0 vlan 99
+ieee80211 1 use on
+ieee80211 1 mode 11g/n/ax
+ieee80211 1 channel 1
+ieee80211 2 use on
+ieee80211 2 mode 11a/n/ac/ax
+ieee80211 2 channel 36
+wlan 1 ssid "ACME Sendai Staff"
+wlan 1 description Staff WLAN Sendai 7F
+wlan 1 auth wpa2-psk/wpa3-sae
+wlan 1 wpa psk text W1fi#Sendai2026 encrypted
+wlan 2 ssid acme-guest
+wlan 2 description Guest WLAN
+wlan 2 auth wpa2-psk/wpa3-sae
+wlan 2 wpa psk text Gu3st#Wifi encrypted
+macauth password M4cAuth#Sendai encrypted
+aaa 0 radius service client
+aaa 0 radius client server-info auth 0 secret R4dius#Sendai encrypted
+aaa 0 radius client server-info auth 0 address 10.10.1.40
+password admin set Ap#Admin2026 encrypted
+sysname SRM-SENDAI-7F
+snmp agent sysname SRM-SENDAI-7F
+snmp agent location Sendai Aoba-ku Bldg 7F
+snmp manager 0 10.10.1.20 S3ndaiRO off disable
+time zone 0900

@@ -181,6 +181,32 @@ python confmask.py mask pa1.xml
 - `-AQ==` で始まる暗号化されたパスワードや事前共有鍵、パスワードのハッシュ（`phash`）は SECRET としてマスクします
 - `ethernet1/1` や `tunnel.1` などのインターフェース名、`vsys1`、`default` などの既定の名前はそのまま残します
 
+### 富士通（Si-R / SR-S / SR-X / SR-M）のコンフィグをマスクしたい
+
+`show candidate-config` や `show running-config` の表示をテキストファイルに保存して、ほかの機器と同じコマンドでマスクします。
+ターミナルのログのように、行の先頭に `#` のプロンプトが付いていても構いません。
+
+```
+python confmask.py mask sir1.txt
+```
+
+| 種類 | マスクするもの（例） |
+|---|---|
+| HOST | `sysname`、`snmp agent sysname`、`host 0 name` |
+| NAME | `remote 1 name HQ-TOKYO` などの相手情報名・アクセスポイント名・テンプレート名、IKE の ID（`ike name local` / `ike name remote`）、VLAN 名、SSID |
+| USER | `aaa 0 user 0 id`、PPPoE の認証 ID（`ppp auth send` の 1 つ目）、SNMPv3 のユーザ名 |
+| SECRET | `password admin set`・`password user set` のパスワード、`aaa ... password`、IKE の事前共有鍵（`ike shared key text`）、PPPoE のパスワード、無線 LAN の事前共有キー（`wlan ... wpa psk text`）、`macauth password`、RADIUS の `secret`、`snmp manager` のコミュニティ名（`encrypted` 付きの暗号化された値も対象） |
+| DESC | `ether`・`lan`・`wan`・`wlan`・`vlan` などの `description`、`snmp agent contact` / `snmp agent location` |
+| ASN | `bgp as` / `bgp neighbor ... as` のパブリック AS 番号。`0.2914` のような asdot 表記は、表記を保ったまま置き換えます |
+| DOMAIN | `proxydns domain` のワイルドカード（`*.corp.acme-tokyo.co.jp` → `*.domain0001.example`） |
+
+- `password admin set` の `admin`、`password format common`、`password aaa 0` などのコマンドの単語は置き換えません
+- 同じ AS 番号は、表記が違っても同じ番号に置き換えます。
+  たとえば本社 Cisco の `router bgp 2914` は `4200000001`、Si-R の `bgp neighbor 0 as 0.2914` は `64086.59905`（asdot 表記の 4200000001）になり、
+  AI が同じ AS だと判断できます
+- `remote 0 name internet`、`remote 0 ap 0 name pppoe`、`remote 1 ap 0 name ipsec` のように、
+  コマンドの単語と同じ一般的な名前はそのまま残します（`ipsec` を置き換えると `datalink type ipsec` のようなコマンドまで変わってしまうため）
+
 ### マスクしたくない項目がある
 
 `--no-mask` のあとに、マスクしない種類（「[マスクされるもの](#マスクされるもの)」の表の左の列）をカンマ区切りで書きます。
@@ -275,14 +301,14 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
 | DOMAIN | ドメイン名（ip domain name など） | `corp.acme-tokyo.co.jp` → `domain0001.example` |
 | FQDN | サーバ名などの FQDN（cisco.com などの公開ドメインは除く） | `syslog.acme-tokyo.co.jp` → `host0001.example` |
 | EMAIL | メールアドレス | `noc@acme-tokyo.co.jp` → `user0001@example.invalid` |
-| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者など） | `netadmin01` → `USER-0001` |
+| USER | ユーザ名（username、local-user、FortiGate・Palo Alto の管理者、富士通の aaa user id・PPPoE の認証 ID など） | `netadmin01` → `USER-0001` |
 | SERIAL | シリアル番号（license udi、show inventory、Serial-Number など） | `FOC2345X0AB` → `SERIAL-0001` |
 | UUID | FortiGate の uuid など | `0e1d2c3b-4a59-…` → `00000000-0000-4000-8000-000000000001` |
-| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、FortiGate・Palo Alto のアドレス名・ルール名など） | `ACL-SALES-IN` → `NAME-0001` |
+| NAME | 自分で付けた名前（ACL、prefix-list、route-map、VRF、object-group、VLAN 名、SSID、FortiGate・Palo Alto のアドレス名・ルール名、富士通の相手情報名など） | `ACL-SALES-IN` → `NAME-0001` |
 | DESC | 説明文（description、remark、banner、snmp location など） | `To TKY-DIST-SW02 Gi1/0/48 (東京本社 3F)` → `DESC-0001` |
-| SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001`、`-AQ==c2Vj…` → `SECRET-0005` |
+| SECRET | パスワード（暗号化・ハッシュ化されたものも含む）、事前共有鍵、無線 LAN の事前共有キー、SNMP コミュニティ | `$9$abcDEF…` → `SECRET-0001`、`-AQ==c2Vj…` → `SECRET-0005` |
 | CERT | 証明書のデータ | 証明書の 16 進データ → `CERT-0001` |
-| ASN | パブリック AS 番号（64512〜65534 などのプライベート AS は残す） | `2914` → `4200000001` |
+| ASN | パブリック AS 番号（64512〜65534 などのプライベート AS は残す。asdot 表記は表記を保つ） | `2914` → `4200000001`、`0.2914` → `64086.59905` |
 | IPV4 | IPv4 アドレス | `10.20.10.1` → `10.189.12.1` |
 | IPV6 | IPv6 アドレス | `2001:DB8:ACE:1::1` → `326e:7c5:7316:d15a::1` |
 | MAC | MAC アドレス（`0011.22aa.bbcc` のような書き方の形式は残す） | `0011.22aa.bbcc` → `3665.b0f3.c90b` |
@@ -294,8 +320,10 @@ python confmask.py restore C:\Users\me\Downloads\router1.ai.txt --map C:\work\ma
   たとえばユーザ名 `admin` は `username admin …` の行だけを置き換え、
   FortiGate の `config system admin` のようなコマンドの一部は置き換えません。
 - 説明文（DESC）、パスワード（SECRET）、証明書（CERT）、AS 番号（ASN）も、見つけた行だけを置き換えます。
+- `ipsec`、`pppoe`、`internet` のように、コマンドの単語と同じ一般的な名前は置き換えません。
 
-対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Palo Alto（XML・set 形式・`{ }` 形式）、Juniper（階層形式・set 形式）、Huawei / H3C。
+対応機器: Cisco（IOS / IOS-XE / NX-OS / ASA）、FortiGate、Palo Alto（XML・set 形式・`{ }` 形式）、Juniper（階層形式・set 形式）、Huawei / H3C、
+富士通（エフサステクノロジーズ）Si-R / SR-S / SR-X / SR-M。
 文字コード（UTF-8 / Shift_JIS / EUC-JP）と改行コード（CRLF / LF）は元のファイルと同じにします。
 
 ---
@@ -396,6 +424,9 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
 | `samples\pa1.xml` | Palo Alto（XML 形式。VPN 接続先が `router1.cfg` の WAN アドレス） |
 | `samples\pa2.txt` | Palo Alto（set 形式と `show system info` の表示） |
 | `samples\pa3.txt` | Palo Alto（`{ }` で囲まれた形式） |
+| `samples\sir1.txt` | 富士通 Si-R（PPPoE でインターネット接続し、`router1.cfg` の WAN アドレスへ IPsec VPN。BGP の相手は本社の AS） |
+| `samples\srs1.txt` | 富士通 SR-S（SR-X も同じ書き方） |
+| `samples\srm1.txt` | 富士通 SR-M（無線 LAN アクセスポイント） |
 
 1. マスクする
 
@@ -414,3 +445,5 @@ python confmask.py restore <ファイル> [<ファイル> …] [オプション]
    ```
 
    `samples\router1.ai.restored.txt` が、元の `router1.cfg` と同じ値に戻っていることを確認できます。
+
+ツールを改造したときは、`python -m unittest discover -s tests` で自動テストを実行できます。

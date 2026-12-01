@@ -1,0 +1,27 @@
+ether 1-22 vlan untag 10
+ether 1-22 description Sendai 2F users
+ether 23 vlan tag 10,20,99
+ether 23 description to SRM-SENDAI-7F
+ether 24 vlan tag 10,20,99
+ether 24 description uplink to SIR-SENDAI-01
+vlan 1 name default
+vlan 10 name SENDAI-USERS
+vlan 20 name SENDAI-VOICE
+vlan 99 name mgmt
+lan 0 ip address 192.168.99.2/24 3
+lan 0 ip route 0 default 192.168.99.1 1 1
+lan 0 vlan 99
+password admin set Sw1tch#Admin encrypted
+password aaa 0
+aaa 0 user 0 id sendai_ops
+aaa 0 user 0 password S3ndai0ps! encrypted
+aaa 0 radius service client
+aaa 0 radius client server-info auth 0 secret R4dius#Sendai encrypted
+aaa 0 radius client server-info auth 0 address 10.10.1.40
+sysname SRS-SENDAI-FL2
+snmp agent sysname SRS-SENDAI-FL2
+snmp agent contact netadmin@acme-tokyo.co.jp
+snmp agent location Sendai Aoba-ku Bldg 2F EPS
+snmp manager 0 10.10.1.20 S3ndaiRO off disable
+time zone 0900
+consoleinfo autologout 8h

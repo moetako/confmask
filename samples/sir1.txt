@@ -1,0 +1,66 @@
+SIR-SENDAI-01# show running-config
+ether 1 1 vlan untag 1
+ether 2 1-4 vlan untag 2
+wan 0 description NTT-East FLETS Hikari CAF1234567
+lan 0 vlan 1
+lan 1 description Sendai Office LAN
+lan 1 ip address 192.168.30.1/24 3
+lan 1 ip route 0 192.168.31.0/24 192.168.30.254 1 0
+lan 1 ip dhcp service server
+lan 1 ip dhcp info address 192.168.30.100/24 50
+lan 1 ip dhcp info dns 192.168.30.1
+lan 1 ip dhcp info gateway 192.168.30.1
+lan 1 vlan 2
+remote 0 name internet
+remote 0 mtu 1454
+remote 0 ap 0 name pppoe
+remote 0 ap 0 datalink bind vlan 1
+remote 0 ap 0 ppp auth send acme-sendai@isp.example.ne.jp Pp0eP4ss encrypted
+remote 0 ap 0 keep connect
+remote 0 ppp ipcp vjcomp disable
+remote 0 ip address local 198.51.100.2
+remote 0 ip route 0 default 1 0
+remote 0 ip nat mode multi any 1 5m
+remote 0 ip nat static 0 198.51.100.2 500 198.51.100.2 500 17
+remote 0 ip nat static 1 198.51.100.2 any 198.51.100.2 any 50
+remote 0 ip msschange 1414
+remote 1 name HQ-TOKYO
+remote 1 ap 0 name ipsec
+remote 1 ap 0 datalink type ipsec
+remote 1 ap 0 ipsec type ike
+remote 1 ap 0 ipsec ike protocol esp
+remote 1 ap 0 ipsec ike range 192.168.30.0/24 10.0.0.0/8
+remote 1 ap 0 ipsec ike encrypt aes-cbc-256
+remote 1 ap 0 ipsec ike auth hmac-sha256
+remote 1 ap 0 ike mode aggressive
+remote 1 ap 0 ike name local sendai-branch
+remote 1 ap 0 ike name remote tokyo-hq
+remote 1 ap 0 ike shared key text Ik3!Sendai#2026 encrypted
+remote 1 ap 0 ike proposal 0 encrypt aes-cbc-256
+remote 1 ap 0 ike proposal 0 hash hmac-sha256
+remote 1 ap 0 tunnel local 198.51.100.2
+remote 1 ap 0 tunnel remote 203.0.113.10
+remote 1 ip route 0 10.0.0.0/8 1 0
+remote 1 ip msschange 1300
+routemanage ip redist bgp connected on
+bgp as 0.65030
+bgp neighbor 0 address 10.255.0.1
+bgp neighbor 0 as 0.2914
+host 0 name nas01.corp.acme-tokyo.co.jp
+host 0 ip address 192.168.30.20
+proxydns domain 0 any *.corp.acme-tokyo.co.jp any static 10.10.1.53
+syslog server 10.10.1.30
+aaa 0 user 0 id sendai_ops
+aaa 0 user 0 password S3ndai0ps! encrypted
+password format common
+password admin set Adm1n#Sendai encrypted
+password user set Us3r#Sendai encrypted
+password aaa 0
+sysname SIR-SENDAI-01
+snmp agent sysname SIR-SENDAI-01
+snmp agent contact netadmin@acme-tokyo.co.jp
+snmp agent location Sendai Aoba-ku Bldg 7F
+snmp manager 0 10.10.1.20 S3ndaiRO off disable
+time zone 0900
+consoleinfo autologout 8h
+telnetinfo autologout 5m

@@ -96,7 +96,9 @@ localhost.localdomain trust untrust vpn strict application-default intrazone-def
 interzone-default best-practice alert-only suite-b-gcm-128 suite-b-gcm-256 web-browsing ssl
 panorama predefined virtual-wan-link sdwan
 super_admin prof_admin
-""".split())
+ipsec ike ikev1 ikev2 ppp pppoe l2tp gre lan wan ether wlan internet remote template main
+aggressive esp ah bgp ospf rip vrrp dhcp nat napt acl qos syslog ntp snmp proxydns
+""".split())  # 最後の2行: コマンドの単語と同じ名前（例: 富士通の remote 0 ap 0 name ipsec）
 
 # よくある名前：検出位置だけマスクし、全文置換はしない
 COMMON_WORDS = set("""
@@ -125,6 +127,7 @@ MASKED_TOKEN_RX = (
     r"|(?<![A-Za-z0-9_.+-])user\d{4,}@example\.invalid"
     r"|(?<![0-9A-Fa-f-])00000000-0000-4000-8000-\d{12}(?![0-9A-Fa-f-])"
     r"|(?<!\d)42\d{8}(?!\d)"
+    r"|(?<![\w.])640(?:8[6-9]|9\d)\.\d{1,5}(?![\w.])"   # AS番号（asdot 形式）
 )
 
 # ---------------------------------------------------------------------------
@@ -170,8 +173,16 @@ def V(cat: str, sfx: str = "", secret: bool = False) -> str:
     return '(?:"(?P<' + n + '_q>' + q + ')"|(?P<' + n + '>' + unq + '))'
 
 
+def W(cat: str, sfx: str = "") -> str:
+    """富士通形式の値のキャプチャ部品。空白と " 以外の文字（; { } ' なども）を値に含める。"""
+    n = cat + sfx
+    return '(?:"(?P<' + n + '_q>[^"\r\n]*)"|(?P<' + n + '>[^\\s"]+))'
+
+
 DESCV = r'(?:"(?P<DESC_q>[^"\r\n]*)"[ \t]*;?|(?P<DESC>[^\r\n]*?))[ \t]*\r?$'
 SV = V("SECRET", secret=True)
+FSV = W("SECRET")
+ASNV = r"(?P<ASN>\d+(?:\.\d+)?)(?![\w.])"   # asplain（65001）と asdot（0.65001）
 
 RULES: list[str] = []
 
@@ -315,7 +326,9 @@ _SKW = (r"(?:secret|password|passwd|encrypted-password|auth-password|priv-passwo
         r"|shared-secret|private-key|wpa-psk|md5-key|plain-text-password|simple-password)")
 _SPRE = (r"(?:(?:\d{1,2}|ENC|cipher|simple|irreversible-cipher|ascii|hex|encrypted|level[ \t]+\d+"
          r"|sha|md5|local|remote|clear|hidden|plain)[ \t]+)*")
-_r(r"\b", _SKW, r"[ \t]+", _SPRE, SV)
+# 富士通の password admin set / password format / password aaa / password authtype は
+# 直後の語がパスワードではないので除外する（値は富士通の規則で検出）
+_r(r"\b", _SKW, r"[ \t]+(?!(?:(?:admin|user)[ \t]+set|format|aaa|authtype)(?:[ \t]|$))", _SPRE, SV)
 _r(r"\bpre-shared-key[ \t]+address[ \t]+\S+(?:[ \t]+\S+)?[ \t]+key[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*(?:tacacs-server|radius-server)\b[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
 _r(r"^[ \t]*server-private[ \t]+[^\r\n]*?\bkey[ \t]+(?:\d[ \t]+)?", SV)
@@ -353,11 +366,11 @@ _r(r'\b(?:announcement|message)[ \t]+"(?P<DESC_q>[^"]*)"')
 _r(r'^[ \t]*header[ \t]+\S+[ \t]+(?:information[ \t]+)?"(?P<DESC_q>[^"]*)"')
 
 # --- AS番号（検出位置のみ置換） ---
-_r(r"^[ \t]*router[ \t]+bgp[ \t]+(?P<ASN>\d+)\b")
-_r(r"^[ \t]*bgp[ \t]+(?P<ASN>\d+)\b")
-_r(r"\b(?:remote-as|local-as|peer-as|as-number|autonomous-system)[ \t]+(?P<ASN>\d+)\b")
-_r(r"^[ \t]*set[ \t]+(?:as|remote-as|local-as)[ \t]+(?P<ASN>\d+)\b")
-_r(r"\bconfederation[ \t]+(?:identifier|peers)[ \t]+(?P<ASN>\d+)\b")
+_r(r"^[ \t]*router[ \t]+bgp[ \t]+", ASNV)
+_r(r"^[ \t]*bgp[ \t]+", ASNV)
+_r(r"\b(?:remote-as|local-as|peer-as|as-number|autonomous-system)[ \t]+", ASNV)
+_r(r"^[ \t]*set[ \t]+(?:as|remote-as|local-as)[ \t]+", ASNV)
+_r(r"\bconfederation[ \t]+(?:identifier|peers)[ \t]+", ASNV)
 
 # --- Palo Alto（PAN-OS）: set 形式・show system info ---
 _PAN_SET = (r"^[ \t]*set[ \t]+(?:(?:vsys[ \t]+\S+|shared|device-group[ \t]+\S+"
@@ -398,6 +411,31 @@ _r(r"<(?P<xd>description|comment|login-banner|location|contact|bind-dn|base)>"
    r"(?P<DESC>[^<]+)</(?P=xd)>")
 _r(r"<username>(?P<USER>[^<\s]+)</username>")
 _r(r"<(?:local-as|peer-as)>(?P<ASN>\d+)</")
+
+# --- 富士通（エフサステクノロジーズ）Si-R / SR-S / SR-X / SR-M ---
+# 行頭、または「#」のプロンプトの直後（例: "# remote 0 name X"）
+_FJ = r"(?:^|(?<=#))[ \t]*"
+_r(_FJ, r"(?:snmp[ \t]+agent[ \t]+)?sysname[ \t]+", W("HOST"))
+_r(_FJ, r"host[ \t]+\d+[ \t]+name[ \t]+", W("HOST"))
+_r(_FJ, r"(?:remote|template)(?:[ \t]+\d+)?(?:[ \t]+ap(?:[ \t]+\d+)?)?[ \t]+name[ \t]+", W("NAME"))
+_r(_FJ, r"vlan[ \t]+\d+[ \t]+name[ \t]+", W("NAME"))
+_r(_FJ, r"wlan[ \t]+\d+[ \t]+ssid[ \t]+", W("NAME"))
+_r(r"\bike[ \t]+name[ \t]+(?:local|remote)[ \t]+", W("NAME"))
+_r(_FJ, r"aaa(?:[ \t]+\d+)?[ \t]+user(?:[ \t]+\d+)?[ \t]+id[ \t]+", W("USER"))
+_r(_FJ, r"snmp[ \t]+user[ \t]+\d+[ \t]+name[ \t]+", W("USER"))
+_r(r"\b(?:ppp|eap)[ \t]+auth[ \t]+(?:send|receive(?:[ \t]+add)?)[ \t]+", W("USER"), r"[ \t]+", FSV)
+_r(_FJ, r"password[ \t]+(?:admin|user)[ \t]+set[ \t]+", FSV)
+_r(r"\bike[ \t]+shared[ \t]+key[ \t]+(?:(?:text|hex)[ \t]+)?", FSV)
+_r(r"\bwpa[ \t]+psk[ \t]+(?:(?:text|hex)[ \t]+)?", FSV)
+_r(_FJ, r"snmp[ \t]+manager[ \t]+\d+[ \t]+\S+[ \t]+", FSV)
+_r(_FJ, r"snmp[ \t]+user[ \t]+\d+[ \t]+(?:auth|priv)[ \t]+"
+   r"(?:(?:md5|sha\S*|hmac-\S+|des\S*|3des\S*|aes\S*|cbc-\S+|cfb-\S+)[ \t]+)?", FSV)
+_r(_FJ, r"(?:ether|wan|wlan|vlan|lan|remote|template|acl|linkaggregation)(?:[ \t]+[\w,./-]+){1,3}?"
+   r"[ \t]+description[ \t]+", DESCV)
+_r(_FJ, r"snmp[ \t]+agent[ \t]+(?:contact|location)[ \t]+", DESCV)
+_r(_FJ, r"bgp[ \t]+(?:neighbor[ \t]+\d+[ \t]+)?as[ \t]+", ASNV)
+# proxydns domain 0 any *.example.co.jp ... のワイルドカード部分を除いたドメイン
+_r(_FJ, r"proxydns[ \t]+domain[ \t]+\d+[ \t]+\S+[ \t]+\*\.(?P<DOMAIN>[A-Za-z0-9][\w-]*(?:\.[\w-]+)+)(?=[ \t]|\r?$)")
 
 # PAN-OS の XML: <entry name="..."> のタグ（名前は Masker._xml_entries で親の要素から判断）
 XML_TOKEN_RX = re.compile(
@@ -533,6 +571,19 @@ def trie_pattern(words) -> str:
 
 def is_public_asn(n: int) -> bool:
     return not (n == 0 or n == 23456 or 64496 <= n <= 131071 or n >= 4200000000)
+
+
+def asn_int(s: str) -> int:
+    """AS番号の文字列を整数にする。asdot 形式（0.65001 / 1.10）にも対応。不正な値は 0。"""
+    hi, dot, lo = s.partition(".")
+    if not dot:
+        return int(hi)
+    h, l = int(hi), int(lo)
+    return h * 65536 + l if h <= 65535 and l <= 65535 else 0
+
+
+def asn_text(n: int, asdot: bool) -> str:
+    return f"{n >> 16}.{n & 0xFFFF}" if asdot else str(n)
 
 
 # ---------------------------------------------------------------------------
@@ -790,6 +841,17 @@ class Masker:
         self.run_new[cat] = self.run_new.get(cat, 0) + 1
         return e
 
+    def _new_asn(self, val: str, where: str) -> Entry:
+        """同じ AS は表記（2914 / 0.2914）が違っても同じ番号にし、表記は元に合わせる。"""
+        num = asn_int(val)
+        asdot = "." in val
+        same = next((e for e in self.asn_map.values() if asn_int(e.original) == num), None)
+        masked = asn_text(asn_int(same.masked), asdot) if same else None
+        # 別の元の値と同じマスク値になると元に戻せないので、その場合は新しい番号にする
+        while masked is None or masked in self.corpus_tokens or masked in self.masked_set:
+            masked = asn_text(int(self._placeholder("ASN")), asdot)
+        return self._new("ASN", val, masked, scope="span", where=where)
+
     def _hit(self, e: Entry) -> str:
         e.count += 1
         self.run_counts[e.category] = self.run_counts.get(e.category, 0) + 1
@@ -818,7 +880,10 @@ class Masker:
         if not re.search(r"[A-Za-z0-9]", v) and not re.search(r"[^\x00-\x7f]", v):
             return None
         if v.isdigit():
-            return "global" if cat == "SERIAL" and len(v) >= 6 else None
+            if cat == "SERIAL":
+                return "global" if len(v) >= 6 else None
+            # 電話番号などの長い数字の ID（例: ike name local 0311112222）は検出位置だけ
+            return "local" if len(v) >= 8 else None
         if len(v) < 3 or low in COMMON_WORDS:
             return "local"
         return "global"
@@ -960,13 +1025,17 @@ class Masker:
         for s, e, cat, val in hard:
             if cat == "SECRET" and (val in SECRET_VALUE_IGNORE or not re.search(r"[A-Za-z0-9]", val)):
                 continue
-            if cat == "ASN" and not is_public_asn(int(val)):
+            if cat == "ASN" and not is_public_asn(asn_int(val)):
                 continue
             if s >= last:
                 chosen.append((s, e, cat, val))
                 last = e
         for s, e, cat, val in chosen:
-            if (cat, val) not in self.span_entries:
+            if (cat, val) in self.span_entries:
+                continue
+            if cat == "ASN":
+                self._new_asn(val, self._where(s))
+            else:
                 self._new(cat, val, scope="span", where=self._where(s))
 
         # ホスト名・ユーザ名・名称など
@@ -1053,7 +1122,7 @@ class Masker:
             alts.append(f"(?P<ip4>{IPV4_RX})")
         self.asn_rx = None
         if self.asn_map:
-            asns = "|".join(sorted(self.asn_map, key=len, reverse=True))
+            asns = "|".join(re.escape(a) for a in sorted(self.asn_map, key=len, reverse=True))
             asn_pat = rf"(?<![{AW}.:-])(?:{asns})(?=:\d{{1,10}}(?![{AW}.]))"
             self.asn_rx = re.compile(asn_pat)
             alts.append(f"(?P<asnp>{asn_pat})")
