@@ -146,6 +146,27 @@ MASKED_TOKEN_RX = (
 _OCT = r"(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)"
 IPV4_CORE = rf"(?:{_OCT}\.){{3}}{_OCT}"
 IPV4_RX = rf"(?<![{AW}.]){IPV4_CORE}(?![{AW}]|\.\d)"
+
+# IPv4 の英字の形式（mask --ip-letters）: 置き換えたオクテットを英小文字 2 文字で書く（aa=0 … jv=255）
+# 例: 10.1.1.24 → 10.dk.bf.24。英字が 1 つ以上ある 4 つ組だけを英字の形式とみなす
+_L2 = r"(?:[a-i][a-z]|j[a-v])"
+IPV4L_RX = (rf"(?<![{AW}.])(?=(?:\d{{1,3}}\.)*[a-j])(?:(?:{_OCT}|{_L2})\.){{3}}(?:{_OCT}|{_L2})"
+            rf"(?![{AW}]|\.[{AW}])")
+
+
+def oct_letters(v: int) -> str:
+    return chr(97 + v // 26) + chr(97 + v % 26)
+
+
+def letters_oct(s: str) -> int:
+    return (ord(s[0]) - 97) * 26 + ord(s[1]) - 97
+
+
+def ip_value(ver: int, s: str) -> int:
+    """マスク値（数字の形式・英字の形式のどちらでも）を数値にする。"""
+    if ver == 4 and re.search(r"[a-z]", s):
+        return int.from_bytes(bytes(int(p) if p.isdigit() else letters_oct(p) for p in s.split(".")), "big")
+    return int(ipaddress.ip_address(s))
 IPV6_RX = rf"(?<![{AW}:.])(?=[0-9A-Fa-f:]*:[0-9A-Fa-f]*:)[0-9A-Fa-f:]{{2,39}}(?![{AW}:.])"
 MAC_RX = (
     rf"(?<![{AW}:.-])(?:"
@@ -986,6 +1007,19 @@ class IPAnonymizer:
                 raise RuntimeError("IPアドレスの変換先が見つかりません")
         return y
 
+    def v4_letter_octets(self, y: int) -> set:
+        """英字の形式で書くオクテットの位置（0〜3）。変換で値が変わりうるビットを含むオクテット。"""
+        blk = self.block_of(4, y)
+        start, end = (blk[1] if blk else 0), 32 - self.hb[4]
+        return {i for i in range(4) if i * 8 < end and (i + 1) * 8 > start}
+
+    def v4_text(self, y: int, letters: bool) -> str:
+        b = y.to_bytes(4, "big")
+        if not letters:
+            return ".".join(str(v) for v in b)
+        lo = self.v4_letter_octets(y)
+        return ".".join(oct_letters(v) if i in lo else str(v) for i, v in enumerate(b))
+
     def unmask(self, ver: int, y: int) -> int:
         if self.is_pass(ver, y):
             return y
@@ -1012,12 +1046,13 @@ class Entry:
     first_seen: str = ""
 
 
-def new_mapping(v4_host_bits=8, v6_host_bits=16) -> dict:
+def new_mapping(v4_host_bits=8, v6_host_bits=16, ipv4_style="digits") -> dict:
     now = datetime.now().isoformat(timespec="seconds")
     return {
         "tool": "confmask", "format": MAP_FORMAT, "created": now, "updated": now,
         "key": secrets.token_hex(32), "ipv4_host_bits": v4_host_bits,
-        "ipv6_host_bits": v6_host_bits, "networks": [], "counters": {}, "entries": [],
+        "ipv6_host_bits": v6_host_bits, "ipv4_style": ipv4_style,
+        "networks": [], "counters": {}, "entries": [],
     }
 
 
@@ -1053,6 +1088,7 @@ class Masker:
         self.corpus_macs = {re.sub(r"[^0-9a-f]", "", m.group(0).lower())
                             for m in re.finditer(MAC_RX, corpus)}
         self.ipa = anonymizer_from_mapping(mapping)
+        self.ip_letters = mapping.get("ipv4_style") == "letters"
         self.counters: dict[str, int] = dict(mapping.get("counters", {}))
         self.ignore_lower = {w.lower() for w in IGNORE_WORDS} | {
             w.lower() for w in user_rules.get("ignore", [])}
@@ -1091,7 +1127,7 @@ class Masker:
             ver = 4 if c == "IPV4" else 6
             self.ip_entries[(c, e.original)] = e
             x = int(ipaddress.ip_address(e.original))
-            y = int(ipaddress.ip_address(e.masked))
+            y = ip_value(ver, e.masked)
             self.used_ip[ver].setdefault(y, x)
             self.ip_val[ver][x] = y
         elif c == "MAC":
@@ -1508,7 +1544,7 @@ class Masker:
         y = self.ip_val[ver].get(x)
         if y is None:
             y = self.ipa.mask(ver, x, self.used_ip[ver])
-        masked = str(ipaddress.IPv4Address(y) if ver == 4 else ipaddress.IPv6Address(y))
+        masked = self.ipa.v4_text(y, self.ip_letters) if ver == 4 else str(ipaddress.IPv6Address(y))
         if ver == 6 and any(ch in "ABCDEF" for ch in s):
             masked = masked.upper()          # 大文字の表記は大文字で（同じアドレスの別の表記を区別して戻せる）
         return self._hit(self._new(cat, s, masked, where=self._where(pos)))
@@ -1580,6 +1616,7 @@ class Unmasker:
 
     def __init__(self, mapping: dict, derive_ips: bool = False):
         self.ipa = anonymizer_from_mapping(mapping)
+        self.ip_letters = mapping.get("ipv4_style") == "letters"
         self.derive = derive_ips
         self.rev: dict[str, str] = {}
         self.rev_ip: dict[tuple, str] = {}
@@ -1588,15 +1625,17 @@ class Unmasker:
         for e in mapping.get("entries", []):
             c, o, m = e["category"], e["original"], e["masked"]
             if c in ("IPV4", "IPV6"):
-                self.rev_ip.setdefault((4 if c == "IPV4" else 6, int(ipaddress.ip_address(m))), o)
+                ver = 4 if c == "IPV4" else 6
+                self.rev_ip.setdefault((ver, ip_value(ver, m)), o)
                 self.rev_exact.setdefault(m, o)
             elif c == "MAC":
                 self.rev_mac.setdefault(re.sub(r"[^0-9a-f]", "", m.lower()), o)
                 self.rev_exact.setdefault(m, o)
             else:
                 self.rev.setdefault(m, o)
+        l4 = f"|(?P<l4>{IPV4L_RX})" if self.ip_letters else ""
         self.rx = re.compile(f"(?P<tok>{MASKED_TOKEN_RX})|(?P<mac>{MAC_RX})"
-                             f"|(?P<u4>{IPV4_RX})|(?P<u6>{IPV6_RX})")
+                             f"|(?P<u4>{IPV4_RX}){l4}|(?P<u6>{IPV6_RX})")
         self.unknown: list[tuple[str, str]] = []
 
     def _repl(self, m):
@@ -1607,11 +1646,14 @@ class Unmasker:
             return self.rev_exact[s]
         if m.group("mac") is not None:
             return self.rev_mac.get(re.sub(r"[^0-9a-f]", "", s.lower()), s)
-        ver = 4 if m.group("u4") is not None else 6
+        lettered = self.ip_letters and m.group("l4") is not None
+        ver = 4 if (m.group("u4") is not None or lettered) else 6
         try:
-            y = int(ipaddress.ip_address(s))
+            y = ip_value(ver, s)
         except ValueError:
             return s
+        if lettered and {i for i, p in enumerate(s.split(".")) if not p.isdigit()} != self.ipa.v4_letter_octets(y):
+            return s                     # 英字の位置が合わないもの（ab.cd.ef.gh などの単語）は IP ではない
         o = self.rev_ip.get((ver, y))
         if o is not None:
             return o
@@ -1631,8 +1673,10 @@ class Unmasker:
     def restore_in_name(self, base: str) -> str:
         """ファイル名に含まれるマスク値（HOST-0001 など）を元に戻す。"""
         def ip(m):
-            return self.rev_ip.get((4, int(ipaddress.IPv4Address(m.group(0)))), m.group(0))
+            return self.rev_ip.get((4, ip_value(4, m.group(0))), m.group(0))
         base = re.sub(rf"(?<![\d.]){IPV4_CORE}(?![\d]|\.\d)", ip, base)
+        if self.ip_letters:
+            base = re.sub(IPV4L_RX, ip, base)
         base = re.sub(MASKED_TOKEN_RX, lambda m: self.rev.get(m.group(0), m.group(0)), base)
         return re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", base)   # ファイル名に使えない文字は _ に
 
@@ -1888,7 +1932,12 @@ def cmd_mask(args) -> int:
     outdir = Path(args.out_dir) if args.out_dir else None
     map_path = Path(args.map) if args.map else (outdir or inputs[0].parent) / MAP_FILENAME
     reused = map_path.exists()
-    mapping = load_mapping(map_path) if reused else new_mapping(args.ipv4_host_bits, args.ipv6_host_bits)
+    style = "letters" if args.ip_letters else "digits"
+    mapping = load_mapping(map_path) if reused else new_mapping(args.ipv4_host_bits, args.ipv6_host_bits, style)
+    if reused and mapping.get("ipv4_style", "digits") != style:
+        now = "英字" if mapping.get("ipv4_style") == "letters" else "数字"
+        print(f"（お知らせ）既存の対応表 {disp(map_path)} は IPv4 アドレスを{now}の形式でマスクしているため、"
+              f"{now}の形式で続けます。\n  形式を変えるときは、--map で別の対応表を指定してください。")
 
     loaded = [(p, *read_text(p)) for p in inputs]
     corpus = "\n".join(t for _, t, _ in loaded) + "\n" + "\n".join(p.name for p in inputs)
@@ -2101,6 +2150,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="IPv4 の末尾で置き換えずに残すビット数 0〜8（省略時: 8 = 最後の数字はそのまま）")
     m.add_argument("--ipv6-host-bits", type=bits_arg(0, 64), default=16, metavar="ビット数",
                    help="IPv6 の末尾で置き換えずに残すビット数 0〜64（省略時: 16）")
+    m.add_argument("--ip-letters", action="store_true",
+                   help="IPv4 アドレスの置き換えた部分を英字で書く（例: 10.1.1.24 → 10.dk.bf.24。"
+                        "マスクしたことが一目で分かる。AI はアドレスの計算ができなくなる）")
     m.add_argument("--no-check", action="store_true", help="マスク後の確認を省略する")
     # 以前のオプション名（互換用・ヘルプには出さない）
     m.add_argument("-o", "--outdir", dest="out_dir", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
